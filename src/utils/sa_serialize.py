@@ -32,13 +32,15 @@ def sa_to_dict(obj, visited=None, depth=4, root_class=None):
     data = {}
 
     # 1) Colunas
-    for col in mapper.columns:
-        valor = getattr(obj, col.key)
+    # Pelo nome do ATRIBUTO (não da coluna): no banco unificado alguns
+    # atributos têm nome diferente da coluna do SIGA (ex.: Quadro.quadro -> sigla).
+    for atributo in mapper.column_attrs:
+        valor = getattr(obj, atributo.key)
 
         if isinstance(valor, (date, datetime, time)):
-            data[col.key] = valor.isoformat() if valor else None
+            data[atributo.key] = valor.isoformat() if valor else None
         else:
-            data[col.key] = valor
+            data[atributo.key] = valor
 
     # 2) Relacionamentos
     if depth <= 0:

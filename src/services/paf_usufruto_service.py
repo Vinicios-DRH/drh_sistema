@@ -90,12 +90,12 @@ def garantir_colunas_paf_ferias_plano() -> None:
 
     try:
         insp = inspect(database.engine)
-        if not insp.has_table("paf_ferias_plano"):
+        if not insp.has_table("sigdp_paf_ferias_plano"):
             PafFeriasPlano.__table__.create(bind=database.engine, checkfirst=True)
             _colunas_verificadas = True
             return
 
-        cols_atuais = {c["name"].lower() for c in insp.get_columns("paf_ferias_plano")}
+        cols_atuais = {c["name"].lower() for c in insp.get_columns("sigdp_paf_ferias_plano")}
         alteracoes = []
         if "motivo_indeferimento" not in cols_atuais:
             alteracoes.append("ADD COLUMN motivo_indeferimento TEXT NULL")
@@ -107,7 +107,7 @@ def garantir_colunas_paf_ferias_plano() -> None:
             alteracoes.append("ADD COLUMN avaliado_em DATETIME NULL")
 
         for sql_add in alteracoes:
-            database.session.execute(text(f"ALTER TABLE paf_ferias_plano {sql_add}"))
+            database.session.execute(text(f"ALTER TABLE sigdp_paf_ferias_plano {sql_add}"))
         if alteracoes:
             database.session.commit()
     except Exception:
