@@ -703,7 +703,7 @@
 <body>
 
     <div id="header">
-        <img src="/static/img/corpo_de_bombeiros_am_logo_circular.png" alt="Logo" class="header-logo">
+        <img src="{{ request.script_root }}/static/img/corpo_de_bombeiros_am_logo_circular.png" alt="Logo" class="header-logo">
         <div>
             <h1>Painel Estratégico - CAPITAL</h1>
             <p>Distribuição Operacional - Manaus</p>
@@ -901,7 +901,7 @@
             });
 
         // 4. Carregar Dados Globais Reais (Rodapé - MANAUS)
-        fetch('/api/estatisticas-gerais-manaus')
+        fetch('{{ request.script_root }}/api/estatisticas-gerais-manaus')
             .then(res => res.json())
             .then(data => {
                 document.getElementById('stat-total').innerText = data.total;
@@ -915,7 +915,7 @@
             const classePiscar = destacar ? 'piscar' : '';
             return `
                 <div class="pin-container">
-                    <img class="pin-logo ${classePiscar}" src="/static/img/corpo_de_bombeiros_am_logo_circular.png" alt="Logo">
+                    <img class="pin-logo ${classePiscar}" src="{{ request.script_root }}/static/img/corpo_de_bombeiros_am_logo_circular.png" alt="Logo">
                     <div class="pin-text ${classePiscar}">${obmNome}</div>
                 </div>
             `;
@@ -940,7 +940,7 @@
         }
 
         // 5. Carregar Markers e aplicar ao Cluster
-        fetch('/api/mapa-dados-manaus')
+        fetch('{{ request.script_root }}/api/mapa-dados-manaus')
             .then(response => response.json())
             .then(dados => {
                 dadosOBMGlobal = dados;
@@ -1067,7 +1067,7 @@
             containerViaturas.style.display = 'none';
             loader.style.display = 'block';
 
-            fetch(`/api-teste/militares-obm/${obmId}`)
+            fetch(`{{ request.script_root }}/api-teste/militares-obm/${obmId}`)
                 .then(res => res.json())
                 .then(data => {
                     loader.style.display = 'none';
@@ -1170,7 +1170,7 @@
             const modal = document.getElementById('modal-idades');
             modal.style.display = 'flex';
 
-            fetch('/api/media-idade-posto-manaus')
+            fetch('{{ request.script_root }}/api/media-idade-posto-manaus')
                 .then(res => res.json())
                 .then(data => {
                     const labels = data.map(d => d.posto);
@@ -1236,7 +1236,7 @@
 
             const select = document.getElementById('select-curso');
             if (select.options.length <= 1) {
-                fetch('/api-teste/cursos')
+                fetch('{{ request.script_root }}/api-teste/cursos')
                     .then(res => res.json())
                     .then(cursos => {
                         cursos.forEach(c => {
@@ -1268,7 +1268,7 @@
 
             container.innerHTML = '<div class="loading">Buscando especialistas...</div>';
 
-            fetch(`/api-teste/militares-por-especialidade/${cursoId}`)
+            fetch(`{{ request.script_root }}/api-teste/militares-por-especialidade/${cursoId}`)
                 .then(res => res.json())
                 .then(dados => {
                     if (dados.length === 0) {

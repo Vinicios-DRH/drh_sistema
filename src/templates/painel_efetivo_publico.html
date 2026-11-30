@@ -1232,7 +1232,7 @@
                 modalPendentes.innerHTML = "";
                 modal.show();
 
-                const response = await fetch(`/painel-efetivo/api/militar/${militarId}`, {
+                const response = await fetch(`{{ request.script_root }}/painel-efetivo/api/militar/${militarId}`, {
                     method: "GET",
                     headers: { "Accept": "application/json" },
                     cache: "no-store"
@@ -1278,7 +1278,7 @@
                     modalidade_id: filtroSituacao ? (filtroSituacao.value || "") : ""
                 });
 
-                const response = await fetch(`/painel-efetivo/api?${params.toString()}`, {
+                const response = await fetch(`{{ request.script_root }}/painel-efetivo/api?${params.toString()}`, {
                     method: "GET",
                     headers: { "Accept": "application/json" },
                     cache: "no-store"

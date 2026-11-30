@@ -264,7 +264,7 @@
 <body>
 
     <div id="header">
-        <img src="/static/img/corpo_de_bombeiros_am_logo_circular.png" alt="Logo CBMAM" class="header-logo">
+        <img src="{{ request.script_root }}/static/img/corpo_de_bombeiros_am_logo_circular.png" alt="Logo CBMAM" class="header-logo">
         <div>
             <h1>Painel Estratégico</h1>
             <p>Distribuição Operacional CBMAM - Amazonas</p>
@@ -316,7 +316,7 @@
             .catch(erro => console.error('Erro ao carregar malha:', erro));
 
         // Dados do efetivo
-        fetch('/api/mapa-dados')
+        fetch('{{ request.script_root }}/api/mapa-dados')
             .then(response => response.json())
             .then(dados => {
                 dados.forEach(dado => {
@@ -324,7 +324,7 @@
                         className: 'custom-text-icon',
                         html: `
                             <div class="pin-container">
-                                <img class="pin-logo" src="/static/img/corpo_de_bombeiros_am_logo_circular.png" alt="CBMAM">
+                                <img class="pin-logo" src="{{ request.script_root }}/static/img/corpo_de_bombeiros_am_logo_circular.png" alt="CBMAM">
                                 <div class="pin-text">${dado.obm}</div>
                             </div>
                         `,
@@ -363,7 +363,7 @@
             titulo.innerText = obmSigla;
             lista.innerHTML = '<div class="loading">Buscando dados no servidor...</div>';
 
-            fetch(`/api/militares-obm/${obmId}`)
+            fetch(`{{ request.script_root }}/api/militares-obm/${obmId}`)
                 .then(res => res.json())
                 .then(militares => {
                     if (militares.length === 0) {

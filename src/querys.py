@@ -59,11 +59,11 @@ def obter_estatisticas_militares():
     efetivo_total = militares_ativos.count()
 
     efetivo_total_sem_civis = militares_ativos.filter(
-        Militar.posto_grad_id != 15
+        Militar.tipo_servidor_id != 2  # civil: no banco unificado é o tipo da ficha do SIGA
     ).count()
 
     efetivo_civis = militares_ativos.filter(
-        Militar.posto_grad_id == 15
+        Militar.tipo_servidor_id == 2  # civil
     ).count()
 
     oficiais_superiores = militares_ativos.filter(

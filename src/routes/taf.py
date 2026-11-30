@@ -97,16 +97,16 @@ def agg_valores_sql(atividade: str):
     if _is_mysql():
         sql = f"""
         GROUP_CONCAT(
-            CASE WHEN taf_avaliacao.atividade = '{atividade}' THEN CAST(taf_avaliacao.valor AS CHAR) ELSE NULL END
-            ORDER BY taf_avaliacao.criado_em
+            CASE WHEN sigdp_taf_avaliacao.atividade = '{atividade}' THEN CAST(sigdp_taf_avaliacao.valor AS CHAR) ELSE NULL END
+            ORDER BY sigdp_taf_avaliacao.criado_em
             SEPARATOR ' | '
         )
         """
     else:
         sql = f"""
         array_to_string(
-            array_agg((taf_avaliacao.valor::text) ORDER BY taf_avaliacao.criado_em)
-            FILTER (WHERE taf_avaliacao.atividade = '{atividade}'),
+            array_agg((sigdp_taf_avaliacao.valor::text) ORDER BY sigdp_taf_avaliacao.criado_em)
+            FILTER (WHERE sigdp_taf_avaliacao.atividade = '{atividade}'),
             ' | '
         )
         """
@@ -117,16 +117,16 @@ def agg_scores_sql(atividade: str):
     if _is_mysql():
         sql = f"""
         GROUP_CONCAT(
-            CASE WHEN taf_avaliacao.atividade = '{atividade}' THEN CAST(taf_avaliacao.score_linha AS CHAR) ELSE NULL END
-            ORDER BY taf_avaliacao.criado_em
+            CASE WHEN sigdp_taf_avaliacao.atividade = '{atividade}' THEN CAST(sigdp_taf_avaliacao.score_linha AS CHAR) ELSE NULL END
+            ORDER BY sigdp_taf_avaliacao.criado_em
             SEPARATOR ' | '
         )
         """
     else:
         sql = f"""
         array_to_string(
-            array_agg((taf_avaliacao.score_linha) ORDER BY taf_avaliacao.criado_em)
-            FILTER (WHERE taf_avaliacao.atividade = '{atividade}'),
+            array_agg((sigdp_taf_avaliacao.score_linha) ORDER BY sigdp_taf_avaliacao.criado_em)
+            FILTER (WHERE sigdp_taf_avaliacao.atividade = '{atividade}'),
             ' | '
         )
         """

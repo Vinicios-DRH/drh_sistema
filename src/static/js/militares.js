@@ -1,6 +1,6 @@
 async function carregarMilitares(page = 1, search = '') {
     try {
-        const response = await fetch(`/api/militares?page=${page}&search=${encodeURIComponent(search)}`);
+        const response = await fetch((window.SIGDP_BASE || '') + `/api/militares?page=${page}&search=${encodeURIComponent(search)}`);
         const data = await response.json();
 
         const tabela = $('#example').DataTable();

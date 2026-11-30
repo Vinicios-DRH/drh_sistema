@@ -2,7 +2,9 @@ from flask import request
 import os
 import re
 import pytz
-from sqlalchemy.orm import backref, foreign
+from sqlalchemy.orm import backref, foreign, column_property
+from sqlalchemy.ext.hybrid import hybrid_property
+from sqlalchemy import not_ as _sa_not
 
 from src import database, login_manager
 from flask_login import UserMixin
@@ -21,33 +23,40 @@ def now_manaus_naive() -> datetime:
     return datetime.now(MANAUS_TZ).replace(tzinfo=None)
 
 
+# Posto, quadro e OBM são as tabelas do SIGA (os ids são os mesmos do SIGDP).
 class PostoGrad(database.Model):
-    __tablename__ = "posto_grad"
+    __tablename__ = "posto_graduacao"
     id = database.Column(database.Integer, primary_key=True)
-    sigla = database.Column(database.String(40))
+    sigla = database.Column(database.String(100))
+    nomePostoGrad = database.Column(database.String(100))
     usuario = database.relationship(
-        'Militar', backref='posto_grad_militar', lazy=True)
+        'Militar', backref='posto_grad_militar', lazy=True, viewonly=True)
 
 
 class Quadro(database.Model):
     __tablename__ = "quadro"
     id = database.Column(database.Integer, primary_key=True)
-    quadro = database.Column(database.String(40))
-    descricao = database.Column(database.String(50))
+    # No SIGA: `sigla` (era `quadro` no SIGDP) e `nomeQuadro` (era `descricao`).
+    quadro = database.Column("sigla", database.String(100))
+    descricao = database.Column("nomeQuadro", database.String(100))
     usuario = database.relationship(
-        'Militar', backref='quadro_militar', lazy=True)
+        'Militar', backref='quadro_militar', lazy=True, viewonly=True)
 
 
 class Obm(database.Model):
     __tablename__ = "obm"
     id = database.Column(database.Integer, primary_key=True)
-    sigla = database.Column(database.String(50))
+    sigla = database.Column(database.String(100))
+    # Obrigatório no SIGA; OBM criada pelo SIGDP nasce com o nome = sigla.
+    nomeObm = database.Column(
+        "nomeObm", database.String(100), nullable=False,
+        default=lambda ctx: ctx.get_current_parameters().get("sigla"))
     militares_obms = database.relationship(
         'MilitarObmFuncao', back_populates='obm', lazy=True)
 
 
 class Funcao(database.Model):
-    __tablename__ = "funcao"
+    __tablename__ = "sigdp_funcao"
     id = database.Column(database.Integer, primary_key=True)
     ocupacao = database.Column(database.String(80))
     militares_funcoes = database.relationship(
@@ -55,7 +64,7 @@ class Funcao(database.Model):
 
 
 class Localidade(database.Model):
-    __tablename__ = "localidade"
+    __tablename__ = "sigdp_localidade"
     id = database.Column(database.Integer, primary_key=True)
     sigla = database.Column(database.String(50))
     militar = database.relationship(
@@ -63,7 +72,7 @@ class Localidade(database.Model):
 
 
 class EstadoCivil(database.Model):
-    __tablename__ = "estado_civil"
+    __tablename__ = "sigdp_estado_civil"
     id = database.Column(database.Integer, primary_key=True)
     estado = database.Column(database.String(50))
     militar = database.relationship(
@@ -71,6 +80,7 @@ class EstadoCivil(database.Model):
 
 
 class Especialidade(database.Model):
+    __tablename__ = "sigdp_especialidade"
     id = database.Column(database.Integer, primary_key=True)
     ocupacao = database.Column(database.String(50))
     militar = database.relationship(
@@ -78,6 +88,7 @@ class Especialidade(database.Model):
 
 
 class Destino(database.Model):
+    __tablename__ = "sigdp_destino"
     id = database.Column(database.Integer, primary_key=True)
     local = database.Column(database.String(50))
     militar = database.relationship(
@@ -85,7 +96,7 @@ class Destino(database.Model):
 
 
 class Modalidade(database.Model):
-    __tablename__ = "modalidade"
+    __tablename__ = "sigdp_modalidade"
 
     id = database.Column(database.Integer, primary_key=True)
     descricao = database.Column(database.String(50))
@@ -104,7 +115,7 @@ class Modalidade(database.Model):
 
 
 class Motivo(database.Model):
-    __tablename__ = "motivo"
+    __tablename__ = "sigdp_motivo"
 
     id = database.Column(database.Integer, primary_key=True)
     descricao = database.Column(database.String(50))
@@ -123,13 +134,13 @@ class Motivo(database.Model):
 
 
 class PublicacaoBg(database.Model):
-    __tablename__ = "publicacaobg"
+    __tablename__ = "sigdp_publicacaobg"
     id = database.Column(database.Integer, primary_key=True)
     boletim_geral = database.Column(database.String(100))
     # Tipo de BG, como transferência, promoção, etc.
     tipo_bg = database.Column(database.String(50))
     militar_id = database.Column(
-        database.Integer, database.ForeignKey('militar.id'))
+        database.Integer, database.ForeignKey('servidor_publico.id'))
     militar = database.relationship(
         'Militar', backref='bg_publicacao', overlaps="militar_publicacoes_bg")
 
@@ -143,23 +154,23 @@ DESTINO_DEFESA_CIVIL_ID = 24
 
 
 class MilitaresADisposicao(database.Model):
-    __tablename__ = "militares_a_disposicao"
+    __tablename__ = "sigdp_militares_a_disposicao"
     id = database.Column(database.Integer, primary_key=True)
     militar_id = database.Column(
-        database.Integer, database.ForeignKey('militar.id'))
+        database.Integer, database.ForeignKey('servidor_publico.id'))
     posto_grad_id = database.Column(
-        database.Integer, database.ForeignKey('posto_grad.id'))
+        database.Integer, database.ForeignKey('posto_graduacao.id'))
     quadro_id = database.Column(
         database.Integer, database.ForeignKey('quadro.id'))
     destino_id = database.Column(
-        database.Integer, database.ForeignKey('destino.id'))
+        database.Integer, database.ForeignKey('sigdp_destino.id'))
     modalidade_id = database.Column(
-        database.Integer, database.ForeignKey('modalidade.id'))
+        database.Integer, database.ForeignKey('sigdp_modalidade.id'))
     inicio_periodo = database.Column(database.Date)
     fim_periodo_disposicao = database.Column(database.Date)
     status = database.Column(database.String(50))
     publicacao_bg_id = database.Column(
-        database.Integer, database.ForeignKey('publicacaobg.id'))
+        database.Integer, database.ForeignKey('sigdp_publicacaobg.id'))
 
     # True quando este registro foi criado como "situação extra" (fora da
     # situação principal, ver src.services.militar_situacao_service). Marca
@@ -211,23 +222,23 @@ class MilitaresADisposicao(database.Model):
 
 
 class MilitaresAgregados(database.Model):
-    __tablename__ = "militares_agregados"
+    __tablename__ = "sigdp_militares_agregados"
     id = database.Column(database.Integer, primary_key=True)
     militar_id = database.Column(
-        database.Integer, database.ForeignKey('militar.id'))
+        database.Integer, database.ForeignKey('servidor_publico.id'))
     posto_grad_id = database.Column(
-        database.Integer, database.ForeignKey('posto_grad.id'))
+        database.Integer, database.ForeignKey('posto_graduacao.id'))
     quadro_id = database.Column(
         database.Integer, database.ForeignKey('quadro.id'))
     destino_id = database.Column(
-        database.Integer, database.ForeignKey('destino.id'))
+        database.Integer, database.ForeignKey('sigdp_destino.id'))
     modalidade_id = database.Column(
-        database.Integer, database.ForeignKey('modalidade.id'))
+        database.Integer, database.ForeignKey('sigdp_modalidade.id'))
     inicio_periodo = database.Column(database.Date)
     fim_periodo_agregacao = database.Column(database.Date)
     status = database.Column(database.String(50))
     publicacao_bg_id = database.Column(
-        database.Integer, database.ForeignKey('publicacaobg.id'))
+        database.Integer, database.ForeignKey('sigdp_publicacaobg.id'))
 
     # True quando este registro foi criado como "situação extra" (fora da
     # situação principal, ver src.services.militar_situacao_service). Marca
@@ -282,23 +293,23 @@ def militares_agregados_before_update(mapper, connection, target):
 
 
 class LicencaEspecial(database.Model):
-    __tablename__ = "licenca_especial"
+    __tablename__ = "sigdp_licenca_especial"
     id = database.Column(database.Integer, primary_key=True)
     militar_id = database.Column(
-        database.Integer, database.ForeignKey('militar.id'))
+        database.Integer, database.ForeignKey('servidor_publico.id'))
     posto_grad_id = database.Column(
-        database.Integer, database.ForeignKey('posto_grad.id'))
+        database.Integer, database.ForeignKey('posto_graduacao.id'))
     quadro_id = database.Column(
         database.Integer, database.ForeignKey('quadro.id'))
     destino_id = database.Column(
-        database.Integer, database.ForeignKey('destino.id'))
+        database.Integer, database.ForeignKey('sigdp_destino.id'))
     modalidade_id = database.Column(
-        database.Integer, database.ForeignKey('modalidade.id'))
+        database.Integer, database.ForeignKey('sigdp_modalidade.id'))
     inicio_periodo_le = database.Column(database.Date)
     fim_periodo_le = database.Column(database.Date)
     status = database.Column(database.String(50))
     publicacao_bg_id = database.Column(
-        database.Integer, database.ForeignKey('publicacaobg.id'))
+        database.Integer, database.ForeignKey('sigdp_publicacaobg.id'))
 
     # True quando este registro foi criado como "situação extra" (fora da
     # situação principal, ver src.services.militar_situacao_service). Marca
@@ -345,23 +356,23 @@ def licenca_especial_before_update(mapper, connection, target):
 
 
 class LicencaParaTratamentoDeSaude(database.Model):
-    __tablename__ = "licenca_para_tratamento_de_saude"
+    __tablename__ = "sigdp_licenca_para_tratamento_de_saude"
     id = database.Column(database.Integer, primary_key=True)
     militar_id = database.Column(
-        database.Integer, database.ForeignKey('militar.id'))
+        database.Integer, database.ForeignKey('servidor_publico.id'))
     posto_grad_id = database.Column(
-        database.Integer, database.ForeignKey('posto_grad.id'))
+        database.Integer, database.ForeignKey('posto_graduacao.id'))
     quadro_id = database.Column(
         database.Integer, database.ForeignKey('quadro.id'))
     destino_id = database.Column(
-        database.Integer, database.ForeignKey('destino.id'))
+        database.Integer, database.ForeignKey('sigdp_destino.id'))
     modalidade_id = database.Column(
-        database.Integer, database.ForeignKey('modalidade.id'))
+        database.Integer, database.ForeignKey('sigdp_modalidade.id'))
     inicio_periodo_lts = database.Column(database.Date)
     fim_periodo_lts = database.Column(database.Date)
     status = database.Column(database.String(50))
     publicacao_bg_id = database.Column(
-        database.Integer, database.ForeignKey('publicacaobg.id'))
+        database.Integer, database.ForeignKey('sigdp_publicacaobg.id'))
 
     # True quando este registro foi criado como "situação extra" (fora da
     # situação principal, ver src.services.militar_situacao_service). Marca
@@ -412,7 +423,7 @@ def licenca_lts_before_update(mapper, connection, target):
 
 
 class FuncaoUser(database.Model):
-    __tablename__ = "funcao_user"
+    __tablename__ = "sigdp_funcao_user"
     id = database.Column(database.Integer, primary_key=True)
     ocupacao = database.Column(database.String(50))
     user = database.relationship('User', backref='user_funcao')
@@ -447,8 +458,32 @@ def perfil_da_funcao(funcao_user_id):
     return PERFIL_ADMIN
 
 
+class UsuarioSiga(database.Model):
+    """Conta de acesso do SIGA (tabela `usuario`). É dela a senha que vale
+    para entrar no SIGA e no SIGDP: um login só."""
+    __tablename__ = "usuario"
+    id = database.Column(database.Integer, primary_key=True)
+    servidor_publico_id = database.Column(database.Integer, nullable=False, unique=True)
+    senha_hash = database.Column(database.String(255), nullable=False)
+    is_active = database.Column(database.Boolean, nullable=False, default=True)
+    is_superuser = database.Column(database.Boolean, nullable=False, default=False)
+    ultimo_acesso = database.Column(database.DateTime)
+    created_at = database.Column(database.DateTime, nullable=False, default=now_manaus_naive)
+    updated_at = database.Column(database.DateTime, nullable=False, default=now_manaus_naive,
+                                 onupdate=now_manaus_naive)
+
+
 class User(database.Model, UserMixin):
-    __tablename__ = "user"
+    """Perfil de acesso ao SIGDP (tabela `sigdp_user`).
+
+    Continua igual ao que era (o mesmo militar pode ter perfil ADMIN e
+    MILITAR, cada um com a sua função/OBMs/permissões), com uma diferença:
+    a SENHA é a da conta do SIGA (`usuario_id`). Ler `user.senha` devolve o
+    hash da conta do SIGA; gravar `user.senha = ...` troca a senha da conta
+    do SIGA (e cria a conta lá se a pessoa tem ficha mas ainda não tem conta).
+    Só quem não tem ficha no SIGA (público externo) guarda senha aqui.
+    """
+    __tablename__ = "sigdp_user"
     id = database.Column(database.Integer, primary_key=True)
     nome = database.Column(database.String(100))
     email = database.Column(database.String(50))
@@ -462,15 +497,19 @@ class User(database.Model, UserMixin):
     # "MILITAR" | "ADMIN" | "EXTERNO"
 
     militar_id = database.Column(
-        database.Integer, database.ForeignKey("militar.id"), index=True)
+        database.Integer, database.ForeignKey("servidor_publico.id"), index=True)
 
-    senha = database.Column(database.String(500))
+    # Conta do SIGA (a senha que vale).
+    usuario_id = database.Column(database.Integer, database.ForeignKey("usuario.id"), index=True)
+    # Senha guardada no SIGDP: só para quem não tem ficha no SIGA.
+    senha_local = database.Column("senha", database.String(500))
+
     funcao_user_id = database.Column(
-        database.Integer, database.ForeignKey('funcao_user.id'))
+        database.Integer, database.ForeignKey('sigdp_funcao_user.id'))
     obm_id_1 = database.Column(database.Integer, database.ForeignKey('obm.id'))
     obm_id_2 = database.Column(database.Integer, database.ForeignKey('obm.id'))
     localidade_id = database.Column(
-        database.Integer, database.ForeignKey('localidade.id'))
+        database.Integer, database.ForeignKey('sigdp_localidade.id'))
 
     ip_address = database.Column(database.String(45))
     data_criacao = database.Column(
@@ -488,6 +527,7 @@ class User(database.Model, UserMixin):
     permissoes = database.relationship(
         "UserPermissao", backref="user", lazy="select")
     militar = database.relationship('Militar', foreign_keys=[militar_id])
+    conta_siga = database.relationship('UsuarioSiga', foreign_keys=[usuario_id])
 
     __table_args__ = (
         Index(
@@ -496,6 +536,38 @@ class User(database.Model, UserMixin):
                 "cpf_norm IS NOT NULL AND tipo_perfil IS NOT NULL"),
         ),
     )
+
+    # ---- senha única (SIGA) ----------------------------------------------
+    def _ligar_conta_siga(self):
+        """Acha a conta do SIGA desta pessoa pelo CPF, se ainda não está ligada."""
+        if self.usuario_id:
+            return self.conta_siga
+        digitos = re.sub(r"\D", "", self.cpf_norm or self.cpf or "")
+        if not digitos:
+            return None
+        conta = (
+            UsuarioSiga.query
+            .join(servidor_publico_siga, servidor_publico_siga.c.id == UsuarioSiga.servidor_publico_id)
+            .filter(servidor_publico_siga.c.cpf_siga == digitos.zfill(11))
+            .first()
+        )
+        if conta is not None:
+            self.usuario_id = conta.id
+            self.conta_siga = conta
+        return conta
+
+    @property
+    def senha(self):
+        conta = self._ligar_conta_siga()
+        if conta is not None:
+            return conta.senha_hash
+        return self.senha_local
+
+    @senha.setter
+    def senha(self, novo_hash):
+        # Fica pendente até o flush: no construtor o CPF pode vir depois da senha.
+        self.__dict__["_senha_nova"] = novo_hash
+        self.senha_local = novo_hash
 
     @classmethod
     def contas_por_cpf(cls, cpf):
@@ -537,29 +609,64 @@ def user_sincroniza_cpf_norm(mapper, connection, target):
         target.cpf_norm = re.sub(r"\D", "", target.cpf)
 
 
+@listens_for(User, "before_insert")
+@listens_for(User, "before_update")
+def user_grava_senha_no_siga(mapper, connection, target):
+    """A senha nova vai para a conta do SIGA (criando a conta, se a pessoa
+    tem ficha no SIGA e ainda não tem conta). Sem ficha: fica no SIGDP."""
+    nova = target.__dict__.pop("_senha_nova", None)
+    if nova is None:
+        return
+    sp = servidor_publico_siga
+    usuario = UsuarioSiga.__table__
+    agora = now_manaus_naive()
+    conta_id = target.usuario_id
+    if conta_id is None:
+        digitos = re.sub(r"\D", "", target.cpf_norm or target.cpf or "")
+        servidor_id = target.militar_id
+        if servidor_id is None and digitos:
+            servidor_id = connection.execute(
+                database.select(sp.c.id).where(sp.c.cpf_siga == digitos.zfill(11))
+            ).scalar()
+        if servidor_id is not None:
+            conta_id = connection.execute(
+                database.select(usuario.c.id).where(usuario.c.servidor_publico_id == servidor_id)
+            ).scalar()
+            if conta_id is None:
+                conta_id = connection.execute(usuario.insert().values(
+                    servidor_publico_id=servidor_id, senha_hash=nova, is_active=True,
+                    is_superuser=False, created_at=agora, updated_at=agora,
+                )).inserted_primary_key[0]
+    if conta_id is not None:
+        connection.execute(
+            usuario.update().where(usuario.c.id == conta_id).values(senha_hash=nova, updated_at=agora))
+        target.usuario_id = conta_id
+        target.senha_local = None
+
+
 class Comportamento(database.Model):
-    __tablename__ = "comportamento"
+    __tablename__ = "sigdp_comportamento"
     id = database.Column(database.Integer, primary_key=True)
     conduta = database.Column(database.String(40))
     militar = database.relationship('Militar', backref='comportamento_militar')
 
 
 class Punicao(database.Model):
-    __tablename__ = "punicao"
+    __tablename__ = "sigdp_punicao"
     id = database.Column(database.Integer, primary_key=True)
     sancao = database.Column(database.String(30))
     militar = database.relationship('Militar', backref='punicao_militar')
 
 
 class FuncaoGratificada(database.Model):
-    __tablename__ = "funcao_gratificada"
+    __tablename__ = "sigdp_funcao_gratificada"
     id = database.Column(database.Integer, primary_key=True)
     gratificacao = database.Column(database.String(40))
     militar = database.relationship('Militar', backref='gratificacao_militar')
 
 
 class GC(database.Model):
-    __tablename__ = "gc"
+    __tablename__ = "sigdp_gc"
     id = database.Column(database.Integer, primary_key=True)
     # Ex: "ESPEC.", "MESTRE", "DOUT."
     descricao = database.Column(database.String(20))
@@ -567,177 +674,173 @@ class GC(database.Model):
     militares = database.relationship("Militar", back_populates="gc")
 
 
+# ---------------------------------------------------------------------------
+# MILITAR = FICHA DO SIGA
+#
+# Desde a unificação o SIGDP não tem cadastro próprio de militar: o SIGA é a
+# fonte. O model `Militar` abaixo continua com os MESMOS atributos de antes
+# (nome_completo, posto_grad_id, celular...), mas lê e grava em três tabelas
+# do banco do SIGA:
+#   - servidor_publico : dados pessoais, documentos, contato, formação, ativo
+#   - militar          : nome de guerra, posto e quadro
+#   - sigdp_militar    : o que só o SIGDP usa (cursos/BGs em texto, medidas,
+#                        situação/localidade/especialidade com os ids do SIGDP...)
+# `sigdp_militar` também guarda, congeladas, as colunas antigas que hoje vêm do
+# SIGA (nome_completo, email...): elas NÃO são mais lidas nem gravadas.
+# ---------------------------------------------------------------------------
+_SIGA_FUNCAO_PADRAO = int(os.environ.get("SIGA_FUNCAO_SERVIDOR_PADRAO", "25"))
+_SIGA_TIPO_MILITAR = 1
+_SIGA_TIPO_CIVIL = 2
+
+servidor_publico_siga = database.Table(
+    "servidor_publico", database.metadata,
+    database.Column("id", database.Integer, primary_key=True),
+    database.Column("tipo_servidor_id", database.Integer, nullable=False, default=_SIGA_TIPO_MILITAR),
+    database.Column("funcao_servidor_id", database.Integer, nullable=False, default=_SIGA_FUNCAO_PADRAO),
+    database.Column("nome", database.String(100), key="nome_completo", nullable=False),
+    database.Column("cpf", database.String(11), key="cpf_siga"),
+    database.Column("rg", database.String(20)),
+    database.Column("nome_pai", database.String(100)),
+    database.Column("nome_mae", database.String(100)),
+    database.Column("matricula", database.String(20)),
+    database.Column("pispasep", database.String(20), key="pis_pasep"),
+    database.Column("num_titulo_eleitor", database.String(20)),
+    database.Column("digito_titulo_eleitor", database.String(2)),
+    database.Column("zona", database.String(10)),
+    database.Column("sexo", database.String(15)),
+    database.Column("raca", database.String(50)),
+    database.Column("data_nascimento", database.Date),
+    database.Column("grau_instrucao", database.String(100)),
+    database.Column("graduacao", database.Text),
+    database.Column("pos_graduacao", database.Text),
+    database.Column("mestrado", database.Text),
+    database.Column("doutorado", database.Text),
+    database.Column("logradouro", database.String(100), key="endereco"),
+    database.Column("complemento", database.String(100)),
+    database.Column("cidade", database.String(50)),
+    database.Column("estado", database.String(50)),
+    database.Column("cep", database.String(10)),
+    database.Column("telefone_celular", database.String(20), key="celular"),
+    database.Column("email", database.String(100)),
+    database.Column("ativo", database.Boolean, key="ativo_siga", nullable=False, default=True),
+    database.Column("data_inativacao", database.DateTime, key="inativado_em"),
+    database.Column("motivo_inativacao", database.String(200)),
+    database.Column("data_inclusao", database.DateTime, key="data_inclusao_siga", nullable=False,
+                    default=now_manaus_naive),
+    database.Column("created_at", database.DateTime, key="criado_em_siga", nullable=False,
+                    default=now_manaus_naive),
+    database.Column("updated_at", database.DateTime, key="atualizado_em_siga", nullable=False,
+                    default=now_manaus_naive, onupdate=now_manaus_naive),
+)
+
+militar_siga = database.Table(
+    "militar", database.metadata,
+    database.Column("id", database.Integer, database.ForeignKey("servidor_publico.id"), primary_key=True),
+    database.Column("nome_guerra", database.String(100)),
+    database.Column("posto_graduacao_id", database.Integer, database.ForeignKey("posto_graduacao.id"),
+                    key="posto_grad_id"),
+    database.Column("quadro_id", database.Integer, database.ForeignKey("quadro.id")),
+    database.Column("situacao", database.String(20), key="situacao_siga", nullable=False, default="PRONTO"),
+)
+
+militar_sigdp = database.Table(
+    "sigdp_militar", database.metadata,
+    database.Column("id", database.Integer, database.ForeignKey("servidor_publico.id"), primary_key=True),
+    database.Column("cpf", database.String(40)),
+    database.Column("secao", database.String(5)),
+    database.Column("localidade_id", database.Integer, database.ForeignKey("sigdp_localidade.id")),
+    database.Column("antiguidade", database.String(50)),
+    database.Column("inclusao", database.Date),
+    database.Column("completa_25_inclusao", database.Date),
+    database.Column("completa_30_inclusao", database.Date),
+    database.Column("punicao_id", database.Integer, database.ForeignKey("sigdp_punicao.id")),
+    database.Column("comportamento_id", database.Integer, database.ForeignKey("sigdp_comportamento.id")),
+    database.Column("efetivo_servico", database.Date),
+    database.Column("completa_25_anos_sv", database.Date),
+    database.Column("completa_30_anos_sv", database.Date),
+    database.Column("anos", database.Integer),
+    database.Column("meses", database.Integer),
+    database.Column("dias", database.Integer),
+    database.Column("total_dias", database.Integer),
+    database.Column("idade_reserva_grad", database.Integer),
+    database.Column("estado_civil", database.Integer, database.ForeignKey("sigdp_estado_civil.id")),
+    database.Column("especialidade_id", database.Integer, database.ForeignKey("sigdp_especialidade.id")),
+    database.Column("situacao", database.String(30)),
+    database.Column("modalidade_id", database.Integer, database.ForeignKey("sigdp_modalidade.id")),
+    database.Column("motivo_id", database.Integer, database.ForeignKey("sigdp_motivo.id")),
+    database.Column("destino_id", database.Integer, database.ForeignKey("sigdp_destino.id")),
+    database.Column("inicio_periodo", database.Date),
+    database.Column("fim_periodo", database.Date),
+    database.Column("ltip_afastamento_cargo_eletivo", database.String(5)),
+    database.Column("periodo_ltip", database.String(120)),
+    database.Column("total_ltip", database.String(120)),
+    database.Column("completa_25_anos_ltip", database.String(120)),
+    database.Column("completa_30_anos_ltip", database.String(120)),
+    database.Column("cursos", database.String(255)),
+    database.Column("cursos_civis", database.String(255)),
+    *[database.Column(c, database.String(120)) for c in (
+        "cfsd", "cfc", "cfs", "cas", "choa", "cfo", "cbo", "cao", "csbm", "inclusao_bg",
+        "soldado_tres", "soldado_dois", "soldado_um", "cabo", "terceiro_sgt", "segundo_sgt",
+        "primeiro_sgt", "subtenente", "segundo_tenente", "primeiro_tenente", "cap", "maj", "tc", "cel")],
+    database.Column("alteracao_nome_guerra", database.String(50)),
+    database.Column("gc_id", database.Integer, database.ForeignKey("sigdp_gc.id")),
+    database.Column("usuario_id", database.Integer, database.ForeignKey("sigdp_user.id")),
+    database.Column("data_criacao", database.DateTime, default=datetime.utcnow),
+    database.Column("ip_address", database.String(45)),
+    database.Column("funcao_gratificada_id", database.Integer, database.ForeignKey("sigdp_funcao_gratificada.id")),
+    database.Column("modalidade2_id", database.Integer, database.ForeignKey("sigdp_modalidade.id")),
+    database.Column("motivo2_id", database.Integer, database.ForeignKey("sigdp_motivo.id")),
+    database.Column("inicio_modalidade2", database.Date),
+    database.Column("fim_modalidade2", database.Date),
+    database.Column("inativado_por_id", database.Integer, database.ForeignKey("sigdp_user.id")),
+    database.Column("local_nascimento", database.String(120)),
+    database.Column("altura", database.Numeric(4, 2)),
+    database.Column("cor_olhos", database.String(40)),
+    database.Column("cor_cabelos", database.String(40)),
+    database.Column("bigode", database.Boolean, default=False),
+    database.Column("medida_cabeca", database.String(20)),
+    database.Column("numero_sapato", database.String(10)),
+    database.Column("medida_calca", database.String(20)),
+    database.Column("medida_camisa", database.String(20)),
+    database.Column("tipo_sanguineo", database.String(10)),
+    database.Column("sinais_particulares", database.String(255)),
+    database.Column("tatuagem", database.Boolean, default=False),
+    database.Column("local_tatuagem", database.String(255)),
+    database.Column("atualizacao_cadastral_em", database.DateTime, default=now_manaus_naive,
+                    onupdate=now_manaus_naive),
+    database.Column("cadastro_atualizado", database.Boolean, default=False),
+)
+
+_militar_join = servidor_publico_siga.join(
+    militar_sigdp, servidor_publico_siga.c.id == militar_sigdp.c.id
+).outerjoin(militar_siga, servidor_publico_siga.c.id == militar_siga.c.id)
+
+
 class Militar(database.Model):
-    __tablename__ = "militar"
+    __table__ = _militar_join
+    __mapper_args__ = {"primary_key": [servidor_publico_siga.c.id]}
 
-    id = database.Column(database.Integer, primary_key=True)
-    nome_completo = database.Column(database.String(100))
-    nome_guerra = database.Column(database.String(50))
-    cpf = database.Column(database.String(40))
-    rg = database.Column(database.String(10))
-    nome_pai = database.Column(database.String(100))
-    nome_mae = database.Column(database.String(100))
-    matricula = database.Column(database.String(50))
-    pis_pasep = database.Column(database.String(50))
+    id = column_property(servidor_publico_siga.c.id, militar_sigdp.c.id, militar_siga.c.id)
+    # `situacao` (texto livre do SIGDP) fica no sigdp_militar; a do SIGA
+    # (PRONTO/AGREGADO...) é mantida pelo SIGA e só é lida aqui.
+    situacao = militar_sigdp.c.situacao
+    situacao_siga = militar_siga.c.situacao_siga
 
-    num_titulo_eleitor = database.Column(database.String(15))
-    digito_titulo_eleitor = database.Column(database.String(2))
-    zona = database.Column(database.String(5))
-    secao = database.Column(database.String(5))
+    @hybrid_property
+    def inativo(self):
+        return not self.ativo_siga if self.ativo_siga is not None else False
 
-    posto_grad_id = database.Column(
-        database.Integer, database.ForeignKey('posto_grad.id'))
-    quadro_id = database.Column(
-        database.Integer, database.ForeignKey('quadro.id'))
-    localidade_id = database.Column(
-        database.Integer, database.ForeignKey('localidade.id'))
+    @inativo.setter
+    def inativo(self, valor):
+        self.ativo_siga = not bool(valor)
 
-    antiguidade = database.Column(database.String(50))
-    sexo = database.Column(database.String(40))
-    raca = database.Column(database.String(40))
+    @inativo.expression
+    def inativo(cls):
+        return _sa_not(servidor_publico_siga.c.ativo_siga)
 
-    data_nascimento = database.Column(database.Date)
-    inclusao = database.Column(database.Date)
-    completa_25_inclusao = database.Column(database.Date)
-    completa_30_inclusao = database.Column(database.Date)
-
-    punicao_id = database.Column(
-        database.Integer, database.ForeignKey('punicao.id'))
-    comportamento_id = database.Column(
-        database.Integer, database.ForeignKey('comportamento.id'))
-
-    efetivo_servico = database.Column(database.Date)
-    completa_25_anos_sv = database.Column(database.Date)
-    completa_30_anos_sv = database.Column(database.Date)
-    anos = database.Column(database.Integer)
-    meses = database.Column(database.Integer)
-    dias = database.Column(database.Integer)
-    total_dias = database.Column(database.Integer)
-
-    idade_reserva_grad = database.Column(database.Integer)
-    estado_civil = database.Column(
-        database.Integer, database.ForeignKey('estado_civil.id'))
-    especialidade_id = database.Column(
-        database.Integer, database.ForeignKey('especialidade.id'))
-
-    situacao = database.Column(database.String(30))
-
-    modalidade_id = database.Column(
-        database.Integer,
-        database.ForeignKey("modalidade.id")
-    )
-
-    motivo_id = database.Column(
-        database.Integer,
-        database.ForeignKey("motivo.id")
-    )
-    destino_id = database.Column(
-        database.Integer, database.ForeignKey('destino.id'))
-
-    inicio_periodo = database.Column(database.Date)
-    fim_periodo = database.Column(database.Date)
-
-    # LTIP
-    ltip_afastamento_cargo_eletivo = database.Column(database.String(5))
-    periodo_ltip = database.Column(database.String(120))  # ↑
-    total_ltip = database.Column(database.String(120))  # ↑
-    completa_25_anos_ltip = database.Column(database.String(120))  # ↑
-    completa_30_anos_ltip = database.Column(database.String(120))  # ↑
-
-    # Formação / cursos
-    cursos = database.Column(database.String(255))   # ↑
-    grau_instrucao = database.Column(database.String(120))   # ↑
-    graduacao = database.Column(database.String(255))   # ↑
-    pos_graduacao = database.Column(database.String(255))   # ↑
-    mestrado = database.Column(database.String(255))   # ↑
-    doutorado = database.Column(database.String(255))   # ↑
-    cursos_civis = database.Column(database.String(255))   # ↑
-
-    # Publicações/Histórico (BGs em texto)
-    cfsd = database.Column(database.String(120))  # ↑
-    cfc = database.Column(database.String(120))  # ↑
-    cfs = database.Column(database.String(120))  # ↑
-    cas = database.Column(database.String(120))  # ↑
-    choa = database.Column(database.String(120))  # ↑
-    cfo = database.Column(database.String(120))  # ↑
-    cbo = database.Column(database.String(120))  # ↑
-    cao = database.Column(database.String(120))  # ↑
-    csbm = database.Column(database.String(120))  # ↑
-
-    inclusao_bg = database.Column(database.String(120))  # ↑
-    soldado_tres = database.Column(database.String(120))  # ↑
-    soldado_dois = database.Column(database.String(120))  # ↑
-    soldado_um = database.Column(database.String(120))  # ↑
-    cabo = database.Column(database.String(120))  # ↑
-    terceiro_sgt = database.Column(database.String(120))  # ↑
-    segundo_sgt = database.Column(database.String(120))  # ↑
-    primeiro_sgt = database.Column(database.String(120))  # ↑
-    subtenente = database.Column(database.String(120))  # ↑
-    segundo_tenente = database.Column(database.String(120))  # ↑
-    primeiro_tenente = database.Column(database.String(120))  # ↑
-    cap = database.Column(database.String(120))  # ↑
-    maj = database.Column(database.String(120))  # ↑
-    tc = database.Column(database.String(120))  # ↑
-    cel = database.Column(database.String(120))  # ↑
-
-    alteracao_nome_guerra = database.Column(database.String(50))
-
-    # Endereço/contato
-    endereco = database.Column(database.String(100))
-    complemento = database.Column(database.String(100))
-    cidade = database.Column(database.String(50))
-    estado = database.Column(database.String(50))
-    cep = database.Column(database.String(50))
-    celular = database.Column(database.String(50))
-    email = database.Column(database.String(100))
-
-    gc_id = database.Column(database.Integer, database.ForeignKey("gc.id"))
-    usuario_id = database.Column(
-        database.Integer, database.ForeignKey('user.id'))
-    data_criacao = database.Column(database.DateTime, default=datetime.utcnow)
-    ip_address = database.Column(database.String(45))
-    funcao_gratificada_id = database.Column(
-        database.Integer, database.ForeignKey('funcao_gratificada.id'))
-    inativo = database.Column(database.Boolean, default=False)
-
-    modalidade2_id = database.Column(
-        database.Integer, database.ForeignKey('modalidade.id'))
-    motivo2_id = database.Column(
-        database.Integer, database.ForeignKey('motivo.id'))
-    inicio_modalidade2 = database.Column(database.Date)
-    fim_modalidade2 = database.Column(database.Date)
-
-    inativado_em = database.Column(database.DateTime)
-    inativado_por_id = database.Column(
-        database.Integer, database.ForeignKey('user.id'))
-    motivo_inativacao = database.Column(database.String(255))
-
-    # Dados pessoais complementares
-    local_nascimento = database.Column(database.String(120))
-    altura = database.Column(database.Numeric(4, 2))  # ex: 1.75
-    cor_olhos = database.Column(database.String(40))
-    cor_cabelos = database.Column(database.String(40))
-    bigode = database.Column(database.Boolean, default=False)
-
-    # Medidas
-    medida_cabeca = database.Column(database.String(20))
-    numero_sapato = database.Column(database.String(10))
-    medida_calca = database.Column(database.String(20))
-    medida_camisa = database.Column(database.String(20))
-
-    # Saúde / sinais
-    tipo_sanguineo = database.Column(database.String(10))
-    sinais_particulares = database.Column(database.String(255))
-
-    # Tatuagem
-    tatuagem = database.Column(database.Boolean, default=False)
-    local_tatuagem = database.Column(database.String(255))
-
-    # Controle da atualização cadastral
-    atualizacao_cadastral_em = database.Column(
-        database.DateTime, default=now_manaus_naive, onupdate=now_manaus_naive)
-
-    cadastro_atualizado = database.Column(database.Boolean, default=False)
+    @property
+    def eh_civil(self):
+        return self.tipo_servidor_id == _SIGA_TIPO_CIVIL
 
     # ---- relationships
     publicacoes_bg = database.relationship(
@@ -745,23 +848,23 @@ class Militar(database.Model):
     obm_funcoes = database.relationship(
         'MilitarObmFuncao', back_populates='militar', lazy=True)
     posto_grad = database.relationship(
-        'PostoGrad', foreign_keys=[posto_grad_id])
+        'PostoGrad', foreign_keys=[militar_siga.c.posto_grad_id])
     gc = database.relationship("GC", back_populates="militares")
 
-    quadro = database.relationship('Quadro', foreign_keys=[quadro_id])
+    quadro = database.relationship('Quadro', foreign_keys=[militar_siga.c.quadro_id])
     especialidade = database.relationship(
-        'Especialidade', backref='militares', foreign_keys=[especialidade_id])
+        'Especialidade', backref='militares', foreign_keys=[militar_sigdp.c.especialidade_id])
     localidade = database.relationship(
-        'Localidade', backref='militares_loc', foreign_keys=[localidade_id])
+        'Localidade', backref='militares_loc', foreign_keys=[militar_sigdp.c.localidade_id])
     modalidade = database.relationship(
         "Modalidade",
-        foreign_keys=[modalidade_id],
+        foreign_keys=[militar_sigdp.c.modalidade_id],
         back_populates="militares"
     )
 
     motivo = database.relationship(
         "Motivo",
-        foreign_keys=[motivo_id],
+        foreign_keys=[militar_sigdp.c.motivo_id],
         back_populates="militares"
     )
 
@@ -770,17 +873,17 @@ class Militar(database.Model):
     viaturas = database.relationship(
         "ViaturaMilitar", back_populates="militar")
 
-    destino = database.relationship('Destino', foreign_keys=[destino_id])
+    destino = database.relationship('Destino', foreign_keys=[militar_sigdp.c.destino_id])
 
     modalidade2 = database.relationship(
         "Modalidade",
-        foreign_keys=[modalidade2_id],
+        foreign_keys=[militar_sigdp.c.modalidade2_id],
         back_populates="militares_modalidade2"
     )
 
     motivo2 = database.relationship(
         "Motivo",
-        foreign_keys=[motivo2_id],
+        foreign_keys=[militar_sigdp.c.motivo2_id],
         back_populates="militares_motivo2"
     )
 
@@ -792,15 +895,30 @@ class Militar(database.Model):
     )
 
 
+@listens_for(Militar, "before_insert")
+@listens_for(Militar, "before_update")
+def militar_sincroniza_cpf_siga(mapper, connection, target):
+    # O SIGDP guarda o CPF com máscara; a ficha do SIGA, só os números.
+    digitos = re.sub(r"\D", "", target.cpf or "")
+    if digitos:
+        target.cpf_siga = digitos.zfill(11)[-11:]
+
+
+@listens_for(Militar, "before_delete")
+def militar_nao_se_apaga(mapper, connection, target):
+    raise RuntimeError(
+        "Militar não é excluído no banco unificado: inative a ficha no SIGA.")
+
+
 class MilitarObmFuncao(database.Model):
-    __tablename__ = 'militar_obm_funcao'
+    __tablename__ = 'sigdp_militar_obm_funcao'
 
     id = database.Column(database.Integer, primary_key=True)
     militar_id = database.Column(
-        database.Integer, database.ForeignKey('militar.id'))
+        database.Integer, database.ForeignKey('servidor_publico.id'))
     obm_id = database.Column(database.Integer, database.ForeignKey('obm.id'))
     funcao_id = database.Column(
-        database.Integer, database.ForeignKey('funcao.id'))
+        database.Integer, database.ForeignKey('sigdp_funcao.id'))
     tipo = database.Column(database.Integer)
     data_criacao = database.Column(database.DateTime, default=now_manaus_naive)
     data_fim = database.Column(database.DateTime)
@@ -812,18 +930,18 @@ class MilitarObmFuncao(database.Model):
 
 
 class Meses(database.Model):
-    __tablename__ = 'meses'
+    __tablename__ = 'sigdp_meses'
 
     id = database.Column(database.Integer, primary_key=True)
     mes = database.Column(database.String(50))
 
 
 class Paf(database.Model):
-    __tablename__ = 'paf'
+    __tablename__ = 'sigdp_paf'
 
     id = database.Column(database.Integer, primary_key=True)
     militar_id = database.Column(
-        database.Integer, database.ForeignKey('militar.id'), nullable=True)
+        database.Integer, database.ForeignKey('servidor_publico.id'), nullable=True)
     ano_referencia = database.Column(
         database.Integer, nullable=False, default=lambda: datetime.now().year)
     mes_usufruto = database.Column(database.String(50))
@@ -837,7 +955,7 @@ class Paf(database.Model):
     terceiro_periodo_ferias = database.Column(database.Date)
     fim_terceiro_periodo = database.Column(database.Date)
     usuario_id = database.Column(
-        database.Integer, database.ForeignKey('user.id'))
+        database.Integer, database.ForeignKey('sigdp_user.id'))
 
     # NOVA COLUNA AQUI 👇
     excecao_virada_ano = database.Column(database.Boolean, default=False)
@@ -850,31 +968,31 @@ class Paf(database.Model):
 
 
 class Categoria(database.Model):
-    __tablename__ = 'categoria'
+    __tablename__ = 'sigdp_categoria'
 
     id = database.Column(database.Integer, primary_key=True)
     sigla = database.Column(database.String(50))
 
 
 class Motoristas(database.Model):
-    __tablename__ = 'motoristas'
+    __tablename__ = 'sigdp_motoristas'
 
     id = database.Column(database.Integer, primary_key=True)
     militar_id = database.Column(
-        database.Integer, database.ForeignKey('militar.id'), nullable=True)
+        database.Integer, database.ForeignKey('servidor_publico.id'), nullable=True)
     categoria_id = database.Column(
-        database.Integer, database.ForeignKey('categoria.id'), nullable=True)
+        database.Integer, database.ForeignKey('sigdp_categoria.id'), nullable=True)
     siged = database.Column(database.String(200))
     boletim_geral = database.Column(database.String(200))
     created = database.Column(database.DateTime, default=now_manaus_naive)
     modified = database.Column(database.DateTime, onupdate=now_manaus_naive)
     usuario_id = database.Column(
-        database.Integer, database.ForeignKey('user.id'))
+        database.Integer, database.ForeignKey('sigdp_user.id'))
     vencimento_cnh = database.Column(database.Date)
     cnh_imagem = database.Column(database.String(255))
     desclassificar = database.Column(database.String(30))
     desclassificar_por = database.Column(
-        database.Integer, database.ForeignKey('user.id'))
+        database.Integer, database.ForeignKey('sigdp_user.id'))
     desclassificar_em = database.Column(database.DateTime)
 
     # Relacionamentos
@@ -887,7 +1005,7 @@ class Motoristas(database.Model):
 
 
 class Viaturas(database.Model):
-    __tablename__ = 'viaturas'
+    __tablename__ = 'sigdp_viaturas'
 
     id = database.Column(database.Integer, primary_key=True)
     marca_modelo = database.Column(database.String(100))
@@ -918,13 +1036,13 @@ class Viaturas(database.Model):
 
 
 class ViaturaMilitar(database.Model):
-    __tablename__ = 'viatura_militar'
+    __tablename__ = 'sigdp_viatura_militar'
 
     id = database.Column(database.Integer, primary_key=True)
     viatura_id = database.Column(database.Integer, database.ForeignKey(
-        'viaturas.id', ondelete="CASCADE"), nullable=False)
+        'sigdp_viaturas.id', ondelete="CASCADE"), nullable=False)
     militar_id = database.Column(database.Integer, database.ForeignKey(
-        'militar.id', ondelete="CASCADE"), nullable=False)
+        'servidor_publico.id', ondelete="CASCADE"), nullable=False)
     created_at = database.Column(database.DateTime, default=now_manaus_naive)
 
     viatura = database.relationship("Viaturas", back_populates="militares")
@@ -937,7 +1055,7 @@ class ViaturaMilitar(database.Model):
 
 
 class TabelaVencimento(database.Model):
-    __tablename__ = "tabela_vencimento"
+    __tablename__ = "sigdp_tabela_vencimento"
 
     id = database.Column(database.Integer, primary_key=True)
     nome = database.Column(database.String(100))
@@ -950,13 +1068,13 @@ class TabelaVencimento(database.Model):
 
 
 class ValorDetalhadoPostoGrad(database.Model):
-    __tablename__ = "valor_detalhado_posto_grad"
+    __tablename__ = "sigdp_valor_detalhado_posto_grad"
 
     id = database.Column(database.Integer, primary_key=True)
     tabela_id = database.Column(database.Integer, database.ForeignKey(
-        'tabela_vencimento.id'))
+        'sigdp_tabela_vencimento.id'))
     posto_grad_id = database.Column(
-        database.Integer, database.ForeignKey('posto_grad.id'))
+        database.Integer, database.ForeignKey('posto_graduacao.id'))
 
     # VENCIMENTOS
     soldo = database.Column(database.Numeric(10, 2))
@@ -1017,6 +1135,7 @@ def receive_before_update(mapper, connection, target):
 
 
 class Convocacao(database.Model):
+    __tablename__ = "sigdp_convocacao"
     id = database.Column(database.Integer, primary_key=True)
     data = database.Column(database.Date)
     convocados = database.Column(database.Integer)
@@ -1028,6 +1147,7 @@ class Convocacao(database.Model):
 
 
 class NomeConvocado(database.Model):
+    __tablename__ = "sigdp_nome_convocado"
     id = database.Column(database.Integer, primary_key=True)
     nome = database.Column(database.String(100))
     inscricao = database.Column(database.String(50))
@@ -1036,11 +1156,13 @@ class NomeConvocado(database.Model):
 
 
 class SituacaoConvocacao(database.Model):
+    __tablename__ = "sigdp_situacao_convocacao"
     id = database.Column(database.Integer, primary_key=True)
     situacao = database.Column(database.String(50))
 
 
 class ControleConvocacao(database.Model):
+    __tablename__ = "sigdp_controle_convocacao"
     id = database.Column(database.Integer, primary_key=True)
     classificacao = database.Column(database.String(50))
     inscricao = database.Column(database.String(50))
@@ -1050,7 +1172,7 @@ class ControleConvocacao(database.Model):
     apresentou = database.Column(
         database.Boolean, default=False)
     situacao_convocacao_id = database.Column(
-        database.Integer, database.ForeignKey('situacao_convocacao.id'))
+        database.Integer, database.ForeignKey('sigdp_situacao_convocacao.id'))
     matricula = database.Column(
         database.Boolean, default=False)
     numero_da_matricula_doe = database.Column(
@@ -1074,7 +1196,7 @@ class ControleConvocacao(database.Model):
 
 
 class FichaAlunos(database.Model):
-    __tablename__ = 'ficha_alunos'
+    __tablename__ = 'sigdp_ficha_alunos'
 
     id = database.Column(database.Integer, primary_key=True)
     nome_completo = database.Column(database.String(100), nullable=False)
@@ -1111,15 +1233,15 @@ def __repr__(self):
 
 
 class AlunoInativo(database.Model):
-    __tablename__ = 'alunos_inativos'
+    __tablename__ = 'sigdp_alunos_inativos'
 
     id = database.Column(database.Integer, primary_key=True)
     ficha_aluno_id = database.Column(database.Integer, database.ForeignKey(
-        'ficha_alunos.id'), nullable=False, unique=True)
+        'sigdp_ficha_alunos.id'), nullable=False, unique=True)
     motivo_saida = database.Column(database.String(200), nullable=False)
     data_saida = database.Column(database.Date, nullable=False)
     usuario_id = database.Column(
-        database.Integer, database.ForeignKey('user.id'))
+        database.Integer, database.ForeignKey('sigdp_user.id'))
 
     ficha_aluno = database.relationship(
         'FichaAlunos', backref=database.backref('inativo', uselist=False))
@@ -1137,16 +1259,16 @@ def now_utc():
 
 
 class LtsAlunos(database.Model):
-    __tablename__ = 'lts_alunos'
+    __tablename__ = 'sigdp_lts_alunos'
 
     id = database.Column(database.Integer, primary_key=True)
     ficha_aluno_id = database.Column(
-        database.Integer, database.ForeignKey('ficha_alunos.id'), nullable=False)
+        database.Integer, database.ForeignKey('sigdp_ficha_alunos.id'), nullable=False)
     boletim_interno = database.Column(database.String(50), nullable=False)
     data_inicio = database.Column(database.Date, nullable=False)
     data_fim = database.Column(database.Date, nullable=False)
     usuario_id = database.Column(
-        database.Integer, database.ForeignKey('user.id'))
+        database.Integer, database.ForeignKey('sigdp_user.id'))
 
     data_criacao = database.Column(database.DateTime, default=now_manaus)
 
@@ -1158,16 +1280,16 @@ class LtsAlunos(database.Model):
 
 
 class RestricaoAluno(database.Model):
-    __tablename__ = 'restricoes_alunos'
+    __tablename__ = 'sigdp_restricoes_alunos'
 
     id = database.Column(database.Integer, primary_key=True)
     ficha_aluno_id = database.Column(
-        database.Integer, database.ForeignKey('ficha_alunos.id'), nullable=False)
+        database.Integer, database.ForeignKey('sigdp_ficha_alunos.id'), nullable=False)
     descricao = database.Column(database.Text, nullable=False)
     data_inicio = database.Column(database.Date, nullable=False)
     data_fim = database.Column(database.Date, nullable=False)
     usuario_id = database.Column(
-        database.Integer, database.ForeignKey('user.id'))
+        database.Integer, database.ForeignKey('sigdp_user.id'))
     data_criacao = database.Column(database.DateTime, default=now_manaus)
 
     ficha_aluno = database.relationship('FichaAlunos', backref='restricoes')
@@ -1178,13 +1300,13 @@ class RestricaoAluno(database.Model):
 
 
 class MilitaresInativos(database.Model):
-    __tablename__ = 'militares_inativos'
+    __tablename__ = 'sigdp_militares_inativos'
 
     id = database.Column(database.Integer, primary_key=True)
     nome_completo = database.Column(database.String(100), nullable=False)
     nome_guerra = database.Column(database.String(100))
     estado_civil_id = database.Column(
-        database.Integer, database.ForeignKey('estado_civil.id'))
+        database.Integer, database.ForeignKey('sigdp_estado_civil.id'))
     nome_pai = database.Column(database.String(100))
     nome_mae = database.Column(database.String(100))
     matricula = database.Column(database.String(50))
@@ -1192,7 +1314,7 @@ class MilitaresInativos(database.Model):
     cpf = database.Column(database.String(14))
     pis_pasep = database.Column(database.String(50))
     posto_grad_id = database.Column(
-        database.Integer, database.ForeignKey('posto_grad.id'))
+        database.Integer, database.ForeignKey('posto_graduacao.id'))
     quadro_id = database.Column(
         database.Integer, database.ForeignKey('quadro.id'))
     sexo = database.Column(database.String(10))
@@ -1213,13 +1335,13 @@ class MilitaresInativos(database.Model):
     quadro = database.relationship('Quadro', foreign_keys=[quadro_id])
 
     usuario_id = database.Column(
-        database.Integer, database.ForeignKey('user.id'))
+        database.Integer, database.ForeignKey('sigdp_user.id'))
     data_criacao = database.Column(database.DateTime, default=datetime.utcnow)
     ip_address = database.Column(database.String(45))
 
 
 class TokenVerificacao(database.Model):
-    __tablename__ = 'token_verificacao'
+    __tablename__ = 'sigdp_token_verificacao'
     id = database.Column(database.Integer, primary_key=True)
     cpf = database.Column(database.String(50), nullable=False)
     token = database.Column(database.String(100), nullable=False)
@@ -1228,10 +1350,10 @@ class TokenVerificacao(database.Model):
 
 
 class SegundoVinculo(database.Model):
-    __tablename__ = "segundo_vinculo"
+    __tablename__ = "sigdp_segundo_vinculo"
     id = database.Column(database.Integer, primary_key=True)
     militar_id = database.Column(
-        database.Integer, database.ForeignKey('militar.id'))
+        database.Integer, database.ForeignKey('servidor_publico.id'))
     possui_vinculo = database.Column(database.Boolean, default=False)
     quantidade_vinculos = database.Column(database.Integer)
     descricao_vinculo = database.Column(database.String(255))
@@ -1243,17 +1365,17 @@ class SegundoVinculo(database.Model):
 
 
 class RecompensaAluno(database.Model):
-    __tablename__ = 'recompensas_alunos'
+    __tablename__ = 'sigdp_recompensas_alunos'
 
     id = database.Column(database.Integer, primary_key=True)
     ficha_aluno_id = database.Column(
-        database.Integer, database.ForeignKey('ficha_alunos.id'), nullable=False)
+        database.Integer, database.ForeignKey('sigdp_ficha_alunos.id'), nullable=False)
     natureza = database.Column(database.String(200), nullable=False)
     autoridade = database.Column(database.String(200), nullable=False)
     boletim = database.Column(database.String(50), nullable=False)
     discriminacao = database.Column(database.Text, nullable=False)
     usuario_id = database.Column(
-        database.Integer, database.ForeignKey('user.id'))
+        database.Integer, database.ForeignKey('sigdp_user.id'))
     data_criacao = database.Column(database.DateTime, default=now_manaus)
 
     ficha_aluno = database.relationship('FichaAlunos', backref='recompensas')
@@ -1261,11 +1383,11 @@ class RecompensaAluno(database.Model):
 
 
 class SancaoAluno(database.Model):
-    __tablename__ = 'sancoes_alunos'
+    __tablename__ = 'sigdp_sancoes_alunos'
 
     id = database.Column(database.Integer, primary_key=True)
     ficha_aluno_id = database.Column(
-        database.Integer, database.ForeignKey('ficha_alunos.id'), nullable=False)
+        database.Integer, database.ForeignKey('sigdp_ficha_alunos.id'), nullable=False)
     natureza = database.Column(database.String(200), nullable=False)
     numero_dias = database.Column(database.Integer, nullable=False)
     boletim = database.Column(database.String(50), nullable=False)
@@ -1273,7 +1395,7 @@ class SancaoAluno(database.Model):
     data_fim = database.Column(database.Date, nullable=False)
     discriminacao = database.Column(database.Text, nullable=False)
     usuario_id = database.Column(
-        database.Integer, database.ForeignKey('user.id'))
+        database.Integer, database.ForeignKey('sigdp_user.id'))
     data_criacao = database.Column(database.DateTime, default=now_manaus)
 
     ficha_aluno = database.relationship('FichaAlunos', backref='sancoes')
@@ -1281,11 +1403,11 @@ class SancaoAluno(database.Model):
 
 
 class DeclaracaoAcumulo(database.Model):
-    __tablename__ = "declaracao_acumulo"
+    __tablename__ = "sigdp_declaracao_acumulo"
 
     id = database.Column(database.Integer, primary_key=True)
     militar_id = database.Column(
-        database.Integer, database.ForeignKey('militar.id'), nullable=False)
+        database.Integer, database.ForeignKey('servidor_publico.id'), nullable=False)
     ano_referencia = database.Column(database.Integer, nullable=False)
 
     tipo = database.Column(database.Enum(
@@ -1307,7 +1429,7 @@ class DeclaracaoAcumulo(database.Model):
     )
 
     recebido_por_user_id = database.Column(
-        database.Integer, database.ForeignKey('user.id'))
+        database.Integer, database.ForeignKey('sigdp_user.id'))
     recebido_em = database.Column(
         database.DateTime(timezone=True), nullable=True)
 
@@ -1334,11 +1456,11 @@ class DeclaracaoAcumulo(database.Model):
 
 
 class VinculoExterno(database.Model):
-    __tablename__ = "vinculo_externo"
+    __tablename__ = "sigdp_vinculo_externo"
 
     id = database.Column(database.Integer, primary_key=True)
     declaracao_id = database.Column(
-        database.Integer, database.ForeignKey('declaracao_acumulo.id'), nullable=False)
+        database.Integer, database.ForeignKey('sigdp_declaracao_acumulo.id'), nullable=False)
 
     empregador_nome = database.Column(database.String(150), nullable=False)
 
@@ -1393,18 +1515,18 @@ class VinculoExterno(database.Model):
 
 
 class AuditoriaDeclaracao(database.Model):
-    __tablename__ = "auditoria_declaracao"
+    __tablename__ = "sigdp_auditoria_declaracao"
 
     id = database.Column(database.Integer, primary_key=True)
     declaracao_id = database.Column(
-        database.Integer, database.ForeignKey('declaracao_acumulo.id'), nullable=False)
+        database.Integer, database.ForeignKey('sigdp_declaracao_acumulo.id'), nullable=False)
 
     de_status = database.Column(database.String(20))
     para_status = database.Column(database.String(20), nullable=False)
     motivo = database.Column(database.Text)
 
     alterado_por_user_id = database.Column(
-        database.Integer, database.ForeignKey('user.id'))
+        database.Integer, database.ForeignKey('sigdp_user.id'))
 
     data_alteracao = database.Column(database.DateTime(timezone=True),
                                      nullable=False, server_default=func.now())
@@ -1415,11 +1537,11 @@ class AuditoriaDeclaracao(database.Model):
 
 
 class DraftDeclaracaoAcumulo(database.Model):
-    __tablename__ = "draft_declaracao_acumulo"
+    __tablename__ = "sigdp_draft_declaracao_acumulo"
 
     id = database.Column(database.Integer, primary_key=True)
     militar_id = database.Column(
-        database.Integer, database.ForeignKey('militar.id', ondelete="CASCADE"), nullable=False)
+        database.Integer, database.ForeignKey('servidor_publico.id', ondelete="CASCADE"), nullable=False)
     ano_referencia = database.Column(database.Integer, nullable=False)
 
     payload = database.Column(database.JSON, nullable=False, default=dict)
@@ -1438,11 +1560,11 @@ class DraftDeclaracaoAcumulo(database.Model):
 
 
 class DocumentoMilitar(database.Model):
-    __tablename__ = "documento_militar"
+    __tablename__ = "sigdp_documento_militar"
     id = database.Column(database.Integer, primary_key=True)
 
     militar_id = database.Column(
-        database.Integer, database.ForeignKey('militar.id'), nullable=False)
+        database.Integer, database.ForeignKey('servidor_publico.id'), nullable=False)
     destinatario_cpf = database.Column(
         database.String(40), index=True, nullable=False)
 
@@ -1460,7 +1582,7 @@ class DocumentoMilitar(database.Model):
     baixado_em = database.Column(database.DateTime(timezone=True))
 
     criado_por_user_id = database.Column(
-        database.Integer, database.ForeignKey('user.id'))
+        database.Integer, database.ForeignKey('sigdp_user.id'))
 
     observacao = database.Column(database.Text)
 
@@ -1470,11 +1592,11 @@ class DocumentoMilitar(database.Model):
 
 
 class MilitarElogio(database.Model):
-    __tablename__ = "militar_elogio"
+    __tablename__ = "sigdp_militar_elogio"
     id = database.Column(database.Integer, primary_key=True)
 
     militar_id = database.Column(
-        database.Integer, database.ForeignKey('militar.id'), nullable=False, index=True)
+        database.Integer, database.ForeignKey('servidor_publico.id'), nullable=False, index=True)
     assunto = database.Column(database.String(255), nullable=False)
     publicacao = database.Column(database.String(100), nullable=False)
     observacao = database.Column(database.Text)
@@ -1485,7 +1607,7 @@ class MilitarElogio(database.Model):
         nullable=False
     )
     criado_por_user_id = database.Column(
-        database.Integer, database.ForeignKey('user.id'))
+        database.Integer, database.ForeignKey('sigdp_user.id'))
 
     militar = database.relationship('Militar', backref='elogios')
     criado_por = database.relationship(
@@ -1493,15 +1615,15 @@ class MilitarElogio(database.Model):
 
 
 class TarefaAtualizacaoCadete(database.Model):
-    __tablename__ = "tarefa_atualizacao_cadete"
+    __tablename__ = "sigdp_tarefa_atualizacao_cadete"
 
     id = database.Column(database.Integer, primary_key=True)
     cadete_user_id = database.Column(
-        database.Integer, database.ForeignKey('user.id'), index=True, nullable=False)
+        database.Integer, database.ForeignKey('sigdp_user.id'), index=True, nullable=False)
     cadete_militar_id = database.Column(
-        database.Integer, database.ForeignKey('militar.id'), nullable=False)
+        database.Integer, database.ForeignKey('servidor_publico.id'), nullable=False)
     militar_id = database.Column(database.Integer, database.ForeignKey(
-        'militar.id'), index=True, nullable=False)
+        'servidor_publico.id'), index=True, nullable=False)
 
     # status: PENDENTE, EM_EDICAO, CONCLUIDO
     status = database.Column(database.String(
@@ -1511,7 +1633,7 @@ class TarefaAtualizacaoCadete(database.Model):
 
     # (opcional) trava simples anti-duplo acesso
     locked_by_user_id = database.Column(
-        database.Integer, database.ForeignKey('user.id'))
+        database.Integer, database.ForeignKey('sigdp_user.id'))
     locked_at = database.Column(database.DateTime)
 
     # relacionamentos (opc.)
@@ -1526,7 +1648,7 @@ class TarefaAtualizacaoCadete(database.Model):
 
 
 class PafCapacidade(database.Model):
-    __tablename__ = "paf_capacidade"
+    __tablename__ = "sigdp_paf_capacidade"
     id = database.Column(database.Integer, primary_key=True)
     ano = database.Column(database.Integer, nullable=False)
     mes = database.Column(database.SmallInteger, nullable=False)
@@ -1547,11 +1669,11 @@ else:
 
 
 class NovoPaf(database.Model):
-    __tablename__ = "novo_paf"
+    __tablename__ = "sigdp_novo_paf"
 
     id = database.Column(database.Integer, primary_key=True)
     militar_id = database.Column(
-        database.Integer, database.ForeignKey('militar.id'), nullable=False)
+        database.Integer, database.ForeignKey('servidor_publico.id'), nullable=False)
     ano_referencia = database.Column(database.Integer, nullable=False)
 
     opcao_1 = database.Column(database.SmallInteger, nullable=False)
@@ -1566,14 +1688,14 @@ class NovoPaf(database.Model):
     mes_definido = database.Column(database.SmallInteger)  # setado pela DRH
 
     recebido_por_user_id = database.Column(
-        database.Integer, database.ForeignKey('user.id'))
+        database.Integer, database.ForeignKey('sigdp_user.id'))
     recebido_em = database.Column(database.DateTime(timezone=True))
 
     aprovado_por_user_id = database.Column(
-        database.Integer, database.ForeignKey('user.id'))
+        database.Integer, database.ForeignKey('sigdp_user.id'))
     aprovado_em = database.Column(database.DateTime(timezone=True))
     validado_por_user_id = database.Column(
-        database.Integer, database.ForeignKey('user.id'))
+        database.Integer, database.ForeignKey('sigdp_user.id'))
     validado_em = database.Column(database.DateTime(timezone=True))
 
     observacoes = database.Column(database.Text)
@@ -1604,13 +1726,13 @@ class NovoPaf(database.Model):
 
 
 class PafFeriasPlano(database.Model):
-    __tablename__ = 'paf_ferias_plano'
+    __tablename__ = 'sigdp_paf_ferias_plano'
 
     id = database.Column(database.Integer, primary_key=True)
     militar_id = database.Column(
-        database.Integer, database.ForeignKey('militar.id'), nullable=False)
+        database.Integer, database.ForeignKey('servidor_publico.id'), nullable=False)
     usuario_id = database.Column(
-        database.Integer, database.ForeignKey('user.id'), nullable=False)
+        database.Integer, database.ForeignKey('sigdp_user.id'), nullable=False)
 
     ano_referencia = database.Column(
         database.Integer, nullable=False)  # ex.: 2026
@@ -1641,7 +1763,7 @@ class PafFeriasPlano(database.Model):
     motivo_indeferimento = database.Column(database.Text, nullable=True)
     observacao_militar = database.Column(database.Text, nullable=True)
     avaliado_por_user_id = database.Column(
-        database.Integer, database.ForeignKey('user.id'), nullable=True)
+        database.Integer, database.ForeignKey('sigdp_user.id'), nullable=True)
     avaliado_em = database.Column(database.DateTime, nullable=True)
 
     created_at = database.Column(
@@ -1663,14 +1785,14 @@ def get_client_ip():
 
 
 class DepProcesso(database.Model):
-    __tablename__ = "dep_processo"
+    __tablename__ = "sigdp_dep_processo"
 
     id = database.Column(database.Integer, primary_key=True)
     protocolo = database.Column(database.String(
         40), unique=True, index=True, nullable=False)
 
     militar_id = database.Column(
-        database.Integer, database.ForeignKey("militar.id"), nullable=False)
+        database.Integer, database.ForeignKey("servidor_publico.id"), nullable=False)
     ano = database.Column(database.Integer, nullable=False)
 
     # NOVO: metadata do dependente (1 processo = 1 dependente)
@@ -1700,12 +1822,12 @@ class DepProcesso(database.Model):
     conferido_em = database.Column(database.DateTime(timezone=True))
     conferido_ip = database.Column(database.String(45))
     conferido_por_id = database.Column(
-        database.Integer, database.ForeignKey("user.id"))
+        database.Integer, database.ForeignKey("sigdp_user.id"))
 
     indeferido_motivo = database.Column(database.Text)
     indeferido_em = database.Column(database.DateTime(timezone=True))
     indeferido_por_id = database.Column(
-        database.Integer, database.ForeignKey("user.id"))
+        database.Integer, database.ForeignKey("sigdp_user.id"))
     indeferido_ip = database.Column(database.String(45))
 
     militar = database.relationship("Militar")
@@ -1718,11 +1840,11 @@ class DepProcesso(database.Model):
 
 
 class DepArquivo(database.Model):
-    __tablename__ = "dep_arquivo"
+    __tablename__ = "sigdp_dep_arquivo"
 
     id = database.Column(database.Integer, primary_key=True)
     processo_id = database.Column(
-        database.Integer, database.ForeignKey("dep_processo.id"), nullable=False)
+        database.Integer, database.ForeignKey("sigdp_dep_processo.id"), nullable=False)
 
     object_key = database.Column(database.Text, nullable=False)  # key no B2
     nome_original = database.Column(database.String(255))
@@ -1735,17 +1857,17 @@ class DepArquivo(database.Model):
 
 
 class DepAcaoLog(database.Model):
-    __tablename__ = "dep_acao_log"
+    __tablename__ = "sigdp_dep_acao_log"
 
     id = database.Column(database.Integer, primary_key=True)
     processo_id = database.Column(
-        database.Integer, database.ForeignKey("dep_processo.id"), nullable=False)
+        database.Integer, database.ForeignKey("sigdp_dep_processo.id"), nullable=False)
 
     acao = database.Column(database.String(50), nullable=False)
     # EX: "MILITAR_ENVIOU", "DRH_CONFERIU", "DRH_DEFERIU", "DRH_INDEFERIU"
 
     user_id = database.Column(database.Integer, database.ForeignKey(
-        "user.id"))  # pode ser null se quiser
+        "sigdp_user.id"))  # pode ser null se quiser
     ip = database.Column(database.String(45))
     criado_em = database.Column(database.DateTime(timezone=True), nullable=False,
                                 server_default=func.now(),)
@@ -1757,10 +1879,10 @@ class DepAcaoLog(database.Model):
 
 
 class UserPermissao(database.Model):
-    __tablename__ = "user_permissao"
+    __tablename__ = "sigdp_user_permissao"
     id = database.Column(database.Integer, primary_key=True)
     user_id = database.Column(database.Integer, database.ForeignKey(
-        "user.id"), nullable=False, index=True)
+        "sigdp_user.id"), nullable=False, index=True)
     codigo = database.Column(database.String(50), nullable=False,
                              index=True)  # ex: "ANALISE_VINCULO"
     ativo = database.Column(database.Boolean, nullable=False, default=True)
@@ -1774,11 +1896,11 @@ class UserPermissao(database.Model):
 
 
 class UserObmAcesso(database.Model):
-    __tablename__ = "user_obm_acesso"
+    __tablename__ = "sigdp_user_obm_acesso"
 
     id = database.Column(database.Integer, primary_key=True)
     user_id = database.Column(database.Integer, database.ForeignKey(
-        "user.id"), nullable=False, index=True)
+        "sigdp_user.id"), nullable=False, index=True)
     obm_id = database.Column(database.Integer, database.ForeignKey(
         "obm.id"), nullable=False, index=True)
 
@@ -1803,7 +1925,7 @@ class UserObmAcesso(database.Model):
 
 
 class ObmGestao(database.Model):
-    __tablename__ = "obm_gestao"
+    __tablename__ = "sigdp_obm_gestao"
     id = database.Column(database.Integer, primary_key=True)
     obm_gestora_id = database.Column(
         database.Integer, database.ForeignKey("obm.id"), nullable=False, index=True)
@@ -1818,14 +1940,14 @@ class ObmGestao(database.Model):
 
 
 class TafAvaliacao(database.Model):
-    __tablename__ = "taf_avaliacao"
+    __tablename__ = "sigdp_taf_avaliacao"
 
     id = database.Column(database.BigInteger, primary_key=True)
 
     militar_id = database.Column(database.BigInteger, database.ForeignKey(
-        "militar.id"), nullable=False, index=True)
+        "servidor_publico.id"), nullable=False, index=True)
     avaliador_user_id = database.Column(database.BigInteger, database.ForeignKey(
-        "user.id"), nullable=False, index=True)
+        "sigdp_user.id"), nullable=False, index=True)
 
     sexo = database.Column(database.String(1), nullable=False,
                            index=True)            # 'M' / 'F'
@@ -1861,13 +1983,13 @@ class TafAvaliacao(database.Model):
 
 
 class AuditoriaAtualizacaoCadastral(database.Model):
-    __tablename__ = "auditoria_atualizacao_cadastral"
+    __tablename__ = "sigdp_auditoria_atualizacao_cadastral"
 
     id = database.Column(database.Integer, primary_key=True)
     militar_id = database.Column(
-        database.Integer, database.ForeignKey("militar.id"), nullable=False)
+        database.Integer, database.ForeignKey("servidor_publico.id"), nullable=False)
     user_id = database.Column(
-        database.Integer, database.ForeignKey("user.id"), nullable=False)
+        database.Integer, database.ForeignKey("sigdp_user.id"), nullable=False)
     acao = database.Column(database.String(50), nullable=False)
     ip_address = database.Column(database.String(45))
     user_agent = database.Column(database.String(255))
@@ -1881,11 +2003,11 @@ class AuditoriaAtualizacaoCadastral(database.Model):
 
 
 class MilitarGraduacao(database.Model):
-    __tablename__ = "militar_graduacao"
+    __tablename__ = "sigdp_militar_graduacao"
 
     id = database.Column(database.Integer, primary_key=True)
     militar_id = database.Column(database.Integer, database.ForeignKey(
-        "militar.id"), nullable=False, index=True)
+        "servidor_publico.id"), nullable=False, index=True)
     curso = database.Column(database.String(255), nullable=False)
     instituicao = database.Column(database.String(255))
     ano_conclusao = database.Column(database.Integer)
@@ -1895,11 +2017,11 @@ class MilitarGraduacao(database.Model):
 
 
 class MilitarContatoEmergencia(database.Model):
-    __tablename__ = "militar_contato_emergencia"
+    __tablename__ = "sigdp_militar_contato_emergencia"
 
     id = database.Column(database.Integer, primary_key=True)
     militar_id = database.Column(database.Integer, database.ForeignKey(
-        "militar.id"), nullable=False, index=True)
+        "servidor_publico.id"), nullable=False, index=True)
     nome = database.Column(database.String(120), nullable=False)
     parentesco = database.Column(database.String(80))
     telefone = database.Column(database.String(50), nullable=False)
@@ -1911,11 +2033,11 @@ class MilitarContatoEmergencia(database.Model):
 
 
 class MilitarConjuge(database.Model):
-    __tablename__ = "militar_conjuge"
+    __tablename__ = "sigdp_militar_conjuge"
 
     id = database.Column(database.Integer, primary_key=True)
     militar_id = database.Column(database.Integer, database.ForeignKey(
-        "militar.id"), nullable=False, unique=True, index=True)
+        "servidor_publico.id"), nullable=False, unique=True, index=True)
 
     nome = database.Column(database.String(120), nullable=False)
     cpf = database.Column(database.String(20))
@@ -1932,18 +2054,18 @@ class MilitarConjuge(database.Model):
 
 
 class MilitarConferenciaCadastral(database.Model):
-    __tablename__ = "militar_conferencia_cadastral"
+    __tablename__ = "sigdp_militar_conferencia_cadastral"
 
     id = database.Column(database.Integer, primary_key=True)
     militar_id = database.Column(
         database.Integer,
-        database.ForeignKey("militar.id"),
+        database.ForeignKey("servidor_publico.id"),
         nullable=False,
         index=True
     )
     user_id = database.Column(
         database.Integer,
-        database.ForeignKey("user.id"),
+        database.ForeignKey("sigdp_user.id"),
         nullable=False,
         index=True
     )
@@ -1976,12 +2098,12 @@ class MilitarConferenciaCadastral(database.Model):
 
 
 class ImportacaoMilitarHistorico(database.Model):
-    __tablename__ = "importacao_militar_historico"
+    __tablename__ = "sigdp_importacao_militar_historico"
 
     id = database.Column(database.Integer, primary_key=True)
     usuario_id = database.Column(
         database.Integer,
-        database.ForeignKey("user.id", ondelete="RESTRICT"),
+        database.ForeignKey("sigdp_user.id", ondelete="RESTRICT"),
         nullable=False,
         index=True
     )
@@ -2009,11 +2131,11 @@ class ImportacaoMilitarHistorico(database.Model):
 
 
 class LogExportacaoExcel(database.Model):
-    __tablename__ = "log_exportacao_excel"
+    __tablename__ = "sigdp_log_exportacao_excel"
 
     id = database.Column(database.Integer, primary_key=True)
     usuario_id = database.Column(
-        database.Integer, database.ForeignKey('user.id'))
+        database.Integer, database.ForeignKey('sigdp_user.id'))
     # Para saber de qual tela o cara baixou
     nome_relatorio = database.Column(database.String(150))
     data_download = database.Column(
@@ -2027,12 +2149,12 @@ class LogExportacaoExcel(database.Model):
 
 
 class LogAcesso(database.Model):
-    __tablename__ = "log_acesso"
+    __tablename__ = "sigdp_log_acesso"
 
     id = database.Column(database.Integer, primary_key=True)
     # Deixamos nullable=True porque na tela de login o cara ainda não tem ID
     usuario_id = database.Column(
-        database.Integer, database.ForeignKey('user.id'), nullable=True)
+        database.Integer, database.ForeignKey('sigdp_user.id'), nullable=True)
 
     rota_acessada = database.Column(database.String(255))
     # Ex: GET (abriu a tela), POST (enviou formulário)
@@ -2048,7 +2170,7 @@ class LogAcesso(database.Model):
 
 
 class JuntaFechamentoBg(database.Model):
-    __tablename__ = "junta_fechamento_bg"
+    __tablename__ = "sigdp_junta_fechamento_bg"
 
     id = database.Column(database.Integer, primary_key=True)
     data_referencia = database.Column(
@@ -2060,7 +2182,7 @@ class JuntaFechamentoBg(database.Model):
 
     usuario_id = database.Column(
         database.Integer,
-        database.ForeignKey("user.id"),
+        database.ForeignKey("sigdp_user.id"),
         nullable=False,
         index=True
     )
@@ -2079,7 +2201,7 @@ class JuntaFechamentoBg(database.Model):
         database.Boolean, nullable=False, default=False)
     fechamento_original_id = database.Column(
         database.Integer,
-        database.ForeignKey("junta_fechamento_bg.id"),
+        database.ForeignKey("sigdp_junta_fechamento_bg.id"),
         nullable=True,
         index=True
     )
@@ -2096,12 +2218,12 @@ class JuntaFechamentoBg(database.Model):
 
 
 class Licencas(database.Model):
-    __tablename__ = "licencas"
+    __tablename__ = "sigdp_licencas"
 
     id = database.Column(database.Integer, primary_key=True)
     militar_id = database.Column(
         database.Integer,
-        database.ForeignKey("militar.id"),
+        database.ForeignKey("servidor_publico.id"),
         nullable=False,
         index=True
     )
@@ -2112,7 +2234,7 @@ class Licencas(database.Model):
     recebimento_bg = database.Column(database.String(50), nullable=True)
     fechamento_bg_id = database.Column(
         database.Integer,
-        database.ForeignKey("junta_fechamento_bg.id"),
+        database.ForeignKey("sigdp_junta_fechamento_bg.id"),
         nullable=True,
         index=True
     )
@@ -2138,7 +2260,7 @@ class Licencas(database.Model):
     # mude depois.
     curso_id = database.Column(
         database.Integer,
-        database.ForeignKey("curso.id"),
+        database.ForeignKey("sigdp_curso.id"),
         nullable=True,
         index=True
     )
@@ -2180,7 +2302,7 @@ class Licencas(database.Model):
 
     usuario_id = database.Column(
         database.Integer,
-        database.ForeignKey("user.id"),
+        database.ForeignKey("sigdp_user.id"),
         nullable=False,
         index=True
     )
@@ -2206,7 +2328,7 @@ class JuntaRestricaoTipo(database.Model):
     Quando o operador digita uma restrição nova em "Outros", ela entra aqui e
     já aparece marcável no próximo lançamento.
     """
-    __tablename__ = "junta_restricao_tipo"
+    __tablename__ = "sigdp_junta_restricao_tipo"
 
     id = database.Column(database.Integer, primary_key=True)
     nome = database.Column(database.String(160), nullable=False, unique=True)
@@ -2229,19 +2351,19 @@ class LicencaRestricao(database.Model):
     o mesmo militar pode receber várias restrições no mesmo parecer, e ganhar
     outras em pareceres seguintes.
     """
-    __tablename__ = "licenca_restricao"
+    __tablename__ = "sigdp_licenca_restricao"
 
     id = database.Column(database.Integer, primary_key=True)
 
     licenca_id = database.Column(
         database.Integer,
-        database.ForeignKey("licencas.id", ondelete="CASCADE"),
+        database.ForeignKey("sigdp_licencas.id", ondelete="CASCADE"),
         nullable=False,
         index=True
     )
     restricao_tipo_id = database.Column(
         database.Integer,
-        database.ForeignKey("junta_restricao_tipo.id"),
+        database.ForeignKey("sigdp_junta_restricao_tipo.id"),
         nullable=False,
         index=True
     )
@@ -2263,13 +2385,13 @@ class LicencaRestricao(database.Model):
 
 
 class ConferenciaPagadoria(database.Model):
-    __tablename__ = "conferencia_pagadoria"
+    __tablename__ = "sigdp_conferencia_pagadoria"
 
     id = database.Column(database.Integer, primary_key=True)
 
     militar_id = database.Column(
         database.Integer,
-        database.ForeignKey("militar.id"),
+        database.ForeignKey("servidor_publico.id"),
         nullable=False,
         unique=True,
         index=True
@@ -2280,7 +2402,7 @@ class ConferenciaPagadoria(database.Model):
 
     conferido_por_id = database.Column(
         database.Integer,
-        database.ForeignKey("user.id"),
+        database.ForeignKey("sigdp_user.id"),
         nullable=True,
         index=True
     )
@@ -2317,7 +2439,7 @@ class ConferenciaPagadoria(database.Model):
 
 
 class Curso(database.Model):
-    __tablename__ = "curso"
+    __tablename__ = "sigdp_curso"
 
     id = database.Column(database.Integer, primary_key=True)
     # Ex: Mergulho, Incêndio Florestal
@@ -2336,13 +2458,13 @@ class Curso(database.Model):
 
 
 class MilitarCurso(database.Model):
-    __tablename__ = "militar_curso"
+    __tablename__ = "sigdp_militar_curso"
 
     id = database.Column(database.Integer, primary_key=True)
     militar_id = database.Column(database.Integer, database.ForeignKey(
-        'militar.id', ondelete="CASCADE"), nullable=False, index=True)
+        'servidor_publico.id', ondelete="CASCADE"), nullable=False, index=True)
     curso_id = database.Column(database.Integer, database.ForeignKey(
-        'curso.id', ondelete="CASCADE"), nullable=False, index=True)
+        'sigdp_curso.id', ondelete="CASCADE"), nullable=False, index=True)
 
     # Opcional: posso guardar quando ele se formou e quem registrou
     data_conclusao = database.Column(database.Date)
@@ -2374,11 +2496,11 @@ class MilitarCurso(database.Model):
 # ---------------------------------------------------------------------------
 
 class CursoAndamento(database.Model):
-    __tablename__ = "curso_andamento"
+    __tablename__ = "sigdp_curso_andamento"
 
     id = database.Column(database.Integer, primary_key=True)
     curso_id = database.Column(
-        database.Integer, database.ForeignKey('curso.id'), nullable=False, index=True)
+        database.Integer, database.ForeignKey('sigdp_curso.id'), nullable=False, index=True)
 
     data_inicio = database.Column(database.Date, nullable=False)
     data_fim = database.Column(database.Date, nullable=False)
@@ -2391,7 +2513,7 @@ class CursoAndamento(database.Model):
     criado_em = database.Column(
         database.DateTime(timezone=True), server_default=func.now(), nullable=False)
     criado_por_user_id = database.Column(
-        database.Integer, database.ForeignKey('user.id'))
+        database.Integer, database.ForeignKey('sigdp_user.id'))
 
     # Cancelamento: a edição continua no banco (histórico, solicitações já
     # recebidas) — só para de aceitar inscrição nova. O mesmo curso do
@@ -2400,7 +2522,7 @@ class CursoAndamento(database.Model):
         database.Boolean, nullable=False, default=False, server_default=text("false"))
     cancelado_em = database.Column(database.DateTime(timezone=True))
     cancelado_por_user_id = database.Column(
-        database.Integer, database.ForeignKey('user.id'))
+        database.Integer, database.ForeignKey('sigdp_user.id'))
 
     # A BM-3 decide, por edição, se além dos militares do CBMAM ela também
     # aceita inscrição de público externo (civil ou militar de outra força —
@@ -2427,14 +2549,14 @@ class CursoAndamento(database.Model):
 
 
 class CursoAndamentoPostoGrad(database.Model):
-    __tablename__ = "curso_andamento_posto_grad"
+    __tablename__ = "sigdp_curso_andamento_posto_grad"
 
     id = database.Column(database.Integer, primary_key=True)
     curso_andamento_id = database.Column(
-        database.Integer, database.ForeignKey('curso_andamento.id', ondelete='CASCADE'),
+        database.Integer, database.ForeignKey('sigdp_curso_andamento.id', ondelete='CASCADE'),
         nullable=False, index=True)
     posto_grad_id = database.Column(
-        database.Integer, database.ForeignKey('posto_grad.id'), nullable=False)
+        database.Integer, database.ForeignKey('posto_graduacao.id'), nullable=False)
 
     posto_grad = database.relationship('PostoGrad')
 
@@ -2448,11 +2570,11 @@ class CursoAndamentoDisciplina(database.Model):
     """Disciplina de uma edição específica do curso (não do catálogo) —
     a mesma edição do próximo ano pode ter uma grade totalmente diferente.
     Vira a "ementa do curso" exibida pro militar e pro público externo."""
-    __tablename__ = "curso_andamento_disciplina"
+    __tablename__ = "sigdp_curso_andamento_disciplina"
 
     id = database.Column(database.Integer, primary_key=True)
     curso_andamento_id = database.Column(
-        database.Integer, database.ForeignKey('curso_andamento.id', ondelete='CASCADE'),
+        database.Integer, database.ForeignKey('sigdp_curso_andamento.id', ondelete='CASCADE'),
         nullable=False, index=True)
 
     nome = database.Column(database.String(150), nullable=False)
@@ -2464,13 +2586,13 @@ class CursoAndamentoDisciplina(database.Model):
 
 
 class SolicitacaoInscricaoCurso(database.Model):
-    __tablename__ = "solicitacao_inscricao"
+    __tablename__ = "sigdp_solicitacao_inscricao"
 
     id = database.Column(database.Integer, primary_key=True)
     curso_andamento_id = database.Column(
-        database.Integer, database.ForeignKey('curso_andamento.id'), nullable=False, index=True)
+        database.Integer, database.ForeignKey('sigdp_curso_andamento.id'), nullable=False, index=True)
     militar_id = database.Column(
-        database.Integer, database.ForeignKey('militar.id'), nullable=False, index=True)
+        database.Integer, database.ForeignKey('servidor_publico.id'), nullable=False, index=True)
 
     nome_original = database.Column(database.String(255), nullable=False)
     content_type = database.Column(database.String(100), nullable=False)
@@ -2487,7 +2609,7 @@ class SolicitacaoInscricaoCurso(database.Model):
     deferido = database.Column(database.Boolean)
     analisado_em = database.Column(database.DateTime(timezone=True))
     analisado_por_user_id = database.Column(
-        database.Integer, database.ForeignKey('user.id'))
+        database.Integer, database.ForeignKey('sigdp_user.id'))
     observacao_analise = database.Column(database.Text)
 
     # Só faz sentido depois de deferido — a BM-3 confirma que o aluno de
@@ -2496,7 +2618,7 @@ class SolicitacaoInscricaoCurso(database.Model):
         database.Boolean, nullable=False, default=False, server_default=text("false"))
     concluido_em = database.Column(database.DateTime(timezone=True))
     concluido_por_user_id = database.Column(
-        database.Integer, database.ForeignKey('user.id'))
+        database.Integer, database.ForeignKey('sigdp_user.id'))
 
     militar = database.relationship('Militar')
     analisado_por = database.relationship('User', foreign_keys=[analisado_por_user_id])
@@ -2522,18 +2644,18 @@ class SolicitacaoInscricaoCurso(database.Model):
 # ---------------------------------------------------------------------------
 
 class AuditoriaSolicitacaoCurso(database.Model):
-    __tablename__ = "auditoria_solicitacao_curso"
+    __tablename__ = "sigdp_auditoria_solicitacao_curso"
 
     id = database.Column(database.Integer, primary_key=True)
     solicitacao_id = database.Column(
-        database.Integer, database.ForeignKey('solicitacao_inscricao.id'), nullable=False, index=True)
+        database.Integer, database.ForeignKey('sigdp_solicitacao_inscricao.id'), nullable=False, index=True)
 
     de_status = database.Column(database.String(30))
     para_status = database.Column(database.String(30), nullable=False)
     observacao = database.Column(database.Text)
 
     alterado_por_user_id = database.Column(
-        database.Integer, database.ForeignKey('user.id'))
+        database.Integer, database.ForeignKey('sigdp_user.id'))
     data_alteracao = database.Column(
         database.DateTime(timezone=True), nullable=False, server_default=func.now())
 
@@ -2544,18 +2666,18 @@ class AuditoriaSolicitacaoCurso(database.Model):
 
 
 class AuditoriaCursoAndamento(database.Model):
-    __tablename__ = "auditoria_curso_andamento"
+    __tablename__ = "sigdp_auditoria_curso_andamento"
 
     id = database.Column(database.Integer, primary_key=True)
     curso_andamento_id = database.Column(
-        database.Integer, database.ForeignKey('curso_andamento.id'), nullable=False, index=True)
+        database.Integer, database.ForeignKey('sigdp_curso_andamento.id'), nullable=False, index=True)
 
     # 'CRIADO' | 'EDITADO' | 'CANCELADO' | 'REATIVADO'
     evento = database.Column(database.String(30), nullable=False)
     detalhes = database.Column(database.Text)
 
     realizado_por_user_id = database.Column(
-        database.Integer, database.ForeignKey('user.id'))
+        database.Integer, database.ForeignKey('sigdp_user.id'))
     realizado_em = database.Column(
         database.DateTime(timezone=True), nullable=False, server_default=func.now())
 
@@ -2576,7 +2698,7 @@ class AuditoriaCursoAndamento(database.Model):
 # ---------------------------------------------------------------------------
 
 class Forca(database.Model):
-    __tablename__ = "forca"
+    __tablename__ = "sigdp_forca"
 
     id = database.Column(database.Integer, primary_key=True)
     sigla = database.Column(database.String(20), nullable=False)
@@ -2584,11 +2706,11 @@ class Forca(database.Model):
 
 
 class PessoaExterna(database.Model):
-    __tablename__ = "pessoa_externa"
+    __tablename__ = "sigdp_pessoa_externa"
 
     id = database.Column(database.Integer, primary_key=True)
     user_id = database.Column(
-        database.Integer, database.ForeignKey('user.id'), nullable=False, unique=True, index=True)
+        database.Integer, database.ForeignKey('sigdp_user.id'), nullable=False, unique=True, index=True)
 
     nome_completo = database.Column(database.String(150), nullable=False)
     cpf = database.Column(database.String(50), nullable=False)
@@ -2607,7 +2729,7 @@ class PessoaExterna(database.Model):
     # Só preenchido quando tipo_pessoa='MILITAR' — as 4 forças (Exército,
     # Marinha, Aeronáutica, Polícia Militar). Posto/graduação e quadro são
     # texto livre porque cada força tem nomenclatura própria de patente.
-    forca_id = database.Column(database.Integer, database.ForeignKey('forca.id'))
+    forca_id = database.Column(database.Integer, database.ForeignKey('sigdp_forca.id'))
     posto_graduacao = database.Column(database.String(80))
     quadro = database.Column(database.String(80))
 
@@ -2619,13 +2741,13 @@ class PessoaExterna(database.Model):
 
 
 class SolicitacaoInscricaoCursoExterno(database.Model):
-    __tablename__ = "solicitacao_inscricao_externo"
+    __tablename__ = "sigdp_solicitacao_inscricao_externo"
 
     id = database.Column(database.Integer, primary_key=True)
     curso_andamento_id = database.Column(
-        database.Integer, database.ForeignKey('curso_andamento.id'), nullable=False, index=True)
+        database.Integer, database.ForeignKey('sigdp_curso_andamento.id'), nullable=False, index=True)
     pessoa_externa_id = database.Column(
-        database.Integer, database.ForeignKey('pessoa_externa.id'), nullable=False, index=True)
+        database.Integer, database.ForeignKey('sigdp_pessoa_externa.id'), nullable=False, index=True)
 
     nome_original = database.Column(database.String(255), nullable=False)
     content_type = database.Column(database.String(100), nullable=False)
@@ -2639,7 +2761,7 @@ class SolicitacaoInscricaoCursoExterno(database.Model):
     deferido = database.Column(database.Boolean)
     analisado_em = database.Column(database.DateTime(timezone=True))
     analisado_por_user_id = database.Column(
-        database.Integer, database.ForeignKey('user.id'))
+        database.Integer, database.ForeignKey('sigdp_user.id'))
     observacao_analise = database.Column(database.Text)
 
     # Só faz sentido depois de deferido — a BM-3 confirma que o aluno de
@@ -2648,7 +2770,7 @@ class SolicitacaoInscricaoCursoExterno(database.Model):
         database.Boolean, nullable=False, default=False, server_default=text("false"))
     concluido_em = database.Column(database.DateTime(timezone=True))
     concluido_por_user_id = database.Column(
-        database.Integer, database.ForeignKey('user.id'))
+        database.Integer, database.ForeignKey('sigdp_user.id'))
 
     pessoa_externa = database.relationship('PessoaExterna')
     analisado_por = database.relationship('User', foreign_keys=[analisado_por_user_id])
@@ -2661,18 +2783,18 @@ class SolicitacaoInscricaoCursoExterno(database.Model):
 
 
 class AuditoriaSolicitacaoCursoExterno(database.Model):
-    __tablename__ = "auditoria_solicitacao_curso_externo"
+    __tablename__ = "sigdp_auditoria_solicitacao_curso_externo"
 
     id = database.Column(database.Integer, primary_key=True)
     solicitacao_id = database.Column(
-        database.Integer, database.ForeignKey('solicitacao_inscricao_externo.id'), nullable=False, index=True)
+        database.Integer, database.ForeignKey('sigdp_solicitacao_inscricao_externo.id'), nullable=False, index=True)
 
     de_status = database.Column(database.String(30))
     para_status = database.Column(database.String(30), nullable=False)
     observacao = database.Column(database.Text)
 
     alterado_por_user_id = database.Column(
-        database.Integer, database.ForeignKey('user.id'))
+        database.Integer, database.ForeignKey('sigdp_user.id'))
     data_alteracao = database.Column(
         database.DateTime(timezone=True), nullable=False, server_default=func.now())
 
@@ -2683,14 +2805,14 @@ class AuditoriaSolicitacaoCursoExterno(database.Model):
 
 
 class EfetivoDiarioOBM(database.Model):
-    __tablename__ = 'efetivo_diario_obm'
+    __tablename__ = 'sigdp_efetivo_diario_obm'
     
     id = database.Column(database.Integer, primary_key=True)
-    militar_id = database.Column(database.Integer, database.ForeignKey('militar.id'), nullable=False)
+    militar_id = database.Column(database.Integer, database.ForeignKey('servidor_publico.id'), nullable=False)
     obm_id = database.Column(database.Integer, database.ForeignKey('obm.id'), nullable=False)
     
     # Situação Gerencial (LTS, Férias, etc - Exclusivo da OBM)
-    modalidade_id = database.Column(database.Integer, database.ForeignKey('modalidade.id'), nullable=True)
+    modalidade_id = database.Column(database.Integer, database.ForeignKey('sigdp_modalidade.id'), nullable=True)
     inicio_periodo = database.Column(database.Date, nullable=True)
     fim_periodo = database.Column(database.Date, nullable=True)
     
@@ -2701,11 +2823,11 @@ class EfetivoDiarioOBM(database.Model):
     local_disposicao = database.Column(database.String(255), nullable=True) # Ex: "Curso no RJ", "Cedeu para OBM X"
     
     # NOVO: Viatura Diária (Não altera o registro oficial da DP)
-    viatura_diaria_id = database.Column(database.Integer, database.ForeignKey('viaturas.id'), nullable=True)
+    viatura_diaria_id = database.Column(database.Integer, database.ForeignKey('sigdp_viaturas.id'), nullable=True)
 
     # Auditoria interna
     atualizado_em = database.Column(database.DateTime, default=now_manaus_naive)
-    atualizado_por = database.Column(database.Integer, database.ForeignKey('user.id'))
+    atualizado_por = database.Column(database.Integer, database.ForeignKey('sigdp_user.id'))
 
     # Relacionamentos
     militar = database.relationship('Militar', backref='situacao_diaria')
@@ -2714,28 +2836,28 @@ class EfetivoDiarioOBM(database.Model):
 
 
 class HistoricoEfetivoDiario(database.Model):
-    __tablename__ = 'historico_efetivo_diario'
+    __tablename__ = 'sigdp_historico_efetivo_diario'
     
     # ID único do registro histórico
     id = database.Column(database.Integer, primary_key=True)
     
     # Dados de quem e onde
-    militar_id = database.Column(database.Integer, database.ForeignKey('militar.id'), nullable=False)
+    militar_id = database.Column(database.Integer, database.ForeignKey('servidor_publico.id'), nullable=False)
     obm_id = database.Column(database.Integer, database.ForeignKey('obm.id'), nullable=False)
     
     comprovante_modalidade_url = database.Column(database.String(500), nullable=True)
 
     # A cópia exata da situação no momento em que o chefe salvou
-    modalidade_id = database.Column(database.Integer, database.ForeignKey('modalidade.id'), nullable=True)
+    modalidade_id = database.Column(database.Integer, database.ForeignKey('sigdp_modalidade.id'), nullable=True)
     inicio_periodo = database.Column(database.Date, nullable=True)
     fim_periodo = database.Column(database.Date, nullable=True)
     presente_na_obm = database.Column(database.Boolean, nullable=False)
     local_disposicao = database.Column(database.String(255), nullable=True)
-    viatura_diaria_id = database.Column(database.Integer, database.ForeignKey('viaturas.id'), nullable=True)
+    viatura_diaria_id = database.Column(database.Integer, database.ForeignKey('sigdp_viaturas.id'), nullable=True)
 
     # Carimbo de Tempo e Autoria (Essencial para relatórios de "quantas vezes")
     data_registro = database.Column(database.DateTime, default=now_manaus_naive, nullable=False)
-    registrado_por = database.Column(database.Integer, database.ForeignKey('user.id'), nullable=False)
+    registrado_por = database.Column(database.Integer, database.ForeignKey('sigdp_user.id'), nullable=False)
 
     # Relacionamentos (Opcional, mas ajuda nas queries futuras)
     militar = database.relationship('Militar')
@@ -2874,7 +2996,7 @@ def _sync_obm_descartar(session, *args):
 # =========================================================
 
 class PesquisaInstitucionalCurso(database.Model):
-    __tablename__ = "pesquisa_institucional_curso"
+    __tablename__ = "sigdp_pesquisa_institucional_curso"
 
     id = database.Column(database.Integer, primary_key=True, autoincrement=True)
     secao_codigo = database.Column(database.String(10), nullable=False, index=True)
@@ -2886,19 +3008,19 @@ class PesquisaInstitucionalCurso(database.Model):
 
 
 class PesquisaInstitucionalResposta(database.Model):
-    __tablename__ = "pesquisa_institucional_resposta"
+    __tablename__ = "sigdp_pesquisa_institucional_resposta"
 
     id = database.Column(database.Integer, primary_key=True, autoincrement=True)
     ano_referencia = database.Column(database.Integer, nullable=False, default=2026, index=True)
     militar_id = database.Column(
         database.Integer,
-        database.ForeignKey("militar.id", ondelete="CASCADE"),
+        database.ForeignKey("servidor_publico.id", ondelete="CASCADE"),
         nullable=True,
         index=True,
     )
     user_id = database.Column(
         database.Integer,
-        database.ForeignKey("user.id", ondelete="SET NULL"),
+        database.ForeignKey("sigdp_user.id", ondelete="SET NULL"),
         nullable=True,
         index=True,
     )
@@ -2926,7 +3048,7 @@ class PesquisaInstitucionalResposta(database.Model):
 
 
 class PesquisaInstitucionalAvaliacao(database.Model):
-    __tablename__ = "pesquisa_institucional_avaliacao"
+    __tablename__ = "sigdp_pesquisa_institucional_avaliacao"
     __table_args__ = (
         database.UniqueConstraint(
             "resposta_id", "curso_id", name="uq_pesq_inst_resp_curso"
@@ -2936,13 +3058,13 @@ class PesquisaInstitucionalAvaliacao(database.Model):
     id = database.Column(database.Integer, primary_key=True, autoincrement=True)
     resposta_id = database.Column(
         database.Integer,
-        database.ForeignKey("pesquisa_institucional_resposta.id", ondelete="CASCADE"),
+        database.ForeignKey("sigdp_pesquisa_institucional_resposta.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
     )
     curso_id = database.Column(
         database.Integer,
-        database.ForeignKey("pesquisa_institucional_curso.id", ondelete="CASCADE"),
+        database.ForeignKey("sigdp_pesquisa_institucional_curso.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
     )

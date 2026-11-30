@@ -78,6 +78,11 @@
 
                     {% if current_user.is_authenticated %}
                     <li class="nav-item mt-3">
+                        <a class="btn btn-outline-light w-100" href="{{ siga_url }}">
+                            <i class="bi bi-box-arrow-left"></i> Voltar ao SIGA
+                        </a>
+                    </li>
+                    <li class="nav-item mt-3">
                         <a class="btn btn-danger w-100" href="{{ url_for('sair') }}">
                             <i class="fas fa-sign-out-alt"></i> Sair
                         </a>

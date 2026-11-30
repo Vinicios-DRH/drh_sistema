@@ -13,5 +13,5 @@ $('#formFiltros').on('submit', function(e) {
     // Armazenar os filtros em cookies
     document.cookie = "filters=" + encodeURIComponent(JSON.stringify(filters)) + ";path=/";
 
-    window.location.href = '/tabela-militares';
+    window.location.href = (window.SIGDP_BASE || '') + '/tabela-militares';
 });

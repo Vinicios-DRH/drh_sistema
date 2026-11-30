@@ -157,7 +157,7 @@
             if (!gestoraId) return;
 
             try {
-                const r = await fetch(`/admin/obm-gestao/api/gestora/${gestoraId}`);
+                const r = await fetch(`{{ request.script_root }}/admin/obm-gestao/api/gestora/${gestoraId}`);
                 const j = await r.json();
                 if (!j.ok) throw new Error(j.error || "Falha ao carregar relação.");
 
@@ -182,7 +182,7 @@
             const filtradas = geridas.filter(x => x !== String(gestoraId));
 
             try {
-                const r = await fetch(`/admin/obm-gestao/salvar`, {
+                const r = await fetch(`{{ request.script_root }}/admin/obm-gestao/salvar`, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
