@@ -168,12 +168,13 @@ def obter_paf_e_plano_do_militar(militar_id: int, ano: int | None = None):
 
 
 def militar_pode_editar_plano(plano: PafFeriasPlano | None) -> bool:
-    """O militar pode enviar se ainda não tiver plano, se estiver pendente de
-    avaliação da chefia, ou se tiver sido indeferido pela chefia (para corrigir)."""
+    """O militar só envia/atualiza se ainda não tiver plano ou enquanto a chefia
+    não decidiu. Depois da decisão (validado OU indeferido) quem muda é a chefia:
+    ao indeferir, o chefe indica a nova data em "Alterar período"."""
     if plano is None:
         return True
     st = (plano.status or "pendente").strip().lower()
-    return st not in STATUS_APROVADOS_CHEFIA
+    return st not in STATUS_APROVADOS_CHEFIA and st not in STATUS_INDEFERIDOS_CHEFIA
 
 
 def validar_periodos_usufruto(*, direito: int, ano: int, modalidade: str, periodos_input: list[dict]):
@@ -317,7 +318,8 @@ def validar_e_salvar_plano_usufruto(
 
     if plano_existente and not militar_pode_editar_plano(plano_existente):
         raise ValueError(
-            "Suas datas de usufruto já foram validadas pela chefia e não podem ser alteradas diretamente."
+            "Sua solicitação já foi decidida pela chefia. Se precisar mudar o período, fale com o seu chefe: "
+            "é ele quem indica a nova data no sistema."
         )
 
     modalidade, periodos_validados = validar_periodos_usufruto(

@@ -60,6 +60,16 @@ with app.app_context():
 
     e = tenta(b, acao="indeferir", motivo="Período coincide com operação")
     checa(e is None, "indeferir continua funcionando")
+    from src.services.paf_usufruto_service import militar_pode_editar_plano
+    database.session.expire_all()
+    b = database.session.get(PafFeriasPlano, b.id)
+    checa(b.status == "indeferido" and not militar_pode_editar_plano(b),
+          "depois de indeferir o militar NÃO reenvia (quem indica a nova data é o chefe)")
+    e = tenta(b, acao="alterar", motivo="Nova data indicada pelo chefe", modalidade="30",
+              periodos_input=[{"qtd_dias": 30, "inicio": "2027-05-03"}])
+    database.session.expire_all(); b = database.session.get(PafFeriasPlano, b.id)
+    checa(e is None and b.status == "aprovado_chefe" and b.inicio_p1 == date(2027, 5, 3),
+          "chefe indica a nova data em cima de um indeferido e já fica validada")
     e = tenta(c, acao="aprovar")
     checa(e is None, "validar continua funcionando")
     database.session.execute(text("update sigdp_paf_ferias_plano set status='validado' where id=:i"), {"i": d.id}); database.session.commit()

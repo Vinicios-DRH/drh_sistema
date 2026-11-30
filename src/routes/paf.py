@@ -471,7 +471,8 @@ def usufruto():
     if request.method == "POST":
         if not pode_editar:
             flash(
-                "Suas datas de usufruto já foram validadas pela chefia e não podem ser alteradas.",
+                "Sua solicitação já foi decidida pela chefia. Se precisar mudar o período, "
+                "fale com o seu chefe: é ele quem indica a nova data no sistema.",
                 "warning",
             )
             return redirect(url_for("paf.minhas", ano=ano))
@@ -602,7 +603,8 @@ def avaliar_usufruto_chefia(plano_id: int):
             )
         else:
             flash(
-                f"Solicitação de {nome_mil} indeferida. O militar já pode ajustar e reenviar as datas.",
+                f"Solicitação de {nome_mil} indeferida. Agora indique a nova data em 'Alterar período': "
+                "ela já fica validada e o militar vê no sistema.",
                 "warning",
             )
     except PermissionError as e:
