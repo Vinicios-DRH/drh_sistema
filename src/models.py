@@ -1765,6 +1765,11 @@ class PafFeriasPlano(database.Model):
     avaliado_por_user_id = database.Column(
         database.Integer, database.ForeignKey('sigdp_user.id'), nullable=True)
     avaliado_em = database.Column(database.DateTime, nullable=True)
+    # Alteração feita pela chefia (necessidade do serviço da OBM)
+    alterado_pela_chefia = database.Column(
+        database.Boolean, nullable=False, default=False, server_default=text("0"))
+    motivo_alteracao = database.Column(database.Text, nullable=True)
+    periodos_originais = database.Column(database.Text, nullable=True)  # o que o militar pediu
 
     created_at = database.Column(
         database.DateTime, default=lambda: datetime.now(ZoneInfo("America/Manaus")))
