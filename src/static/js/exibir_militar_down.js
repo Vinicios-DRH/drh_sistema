@@ -13,7 +13,7 @@ window.onload = function() {
 
                 console.log("Arquivos selecionados:", filenames); // Log para depuração
 
-                fetch('/verificar-arquivos', {
+                fetch((window.SIGDP_BASE || '') + '/verificar-arquivos', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',

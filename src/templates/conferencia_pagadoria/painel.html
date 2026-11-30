@@ -177,7 +177,7 @@
                 const militarId = tr.dataset.militarId;
 
                 try {
-                    const resp = await fetch(`/conferencia-pagadoria/${militarId}/check`, {
+                    const resp = await fetch(`{{ request.script_root }}/conferencia-pagadoria/${militarId}/check`, {
                         method: "POST",
                         headers: {
                             "X-Requested-With": "XMLHttpRequest"
