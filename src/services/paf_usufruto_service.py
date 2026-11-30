@@ -105,6 +105,12 @@ def garantir_colunas_paf_ferias_plano() -> None:
             alteracoes.append("ADD COLUMN avaliado_por_user_id INT NULL")
         if "avaliado_em" not in cols_atuais:
             alteracoes.append("ADD COLUMN avaliado_em DATETIME NULL")
+        if "alterado_pela_chefia" not in cols_atuais:
+            alteracoes.append("ADD COLUMN alterado_pela_chefia TINYINT(1) NOT NULL DEFAULT 0")
+        if "motivo_alteracao" not in cols_atuais:
+            alteracoes.append("ADD COLUMN motivo_alteracao TEXT NULL")
+        if "periodos_originais" not in cols_atuais:
+            alteracoes.append("ADD COLUMN periodos_originais TEXT NULL")
 
         for sql_add in alteracoes:
             database.session.execute(text(f"ALTER TABLE sigdp_paf_ferias_plano {sql_add}"))
@@ -170,27 +176,9 @@ def militar_pode_editar_plano(plano: PafFeriasPlano | None) -> bool:
     return st not in STATUS_APROVADOS_CHEFIA
 
 
-def validar_e_salvar_plano_usufruto(
-    *,
-    militar: Militar,
-    usuario_id: int,
-    ano: int,
-    modalidade: str,
-    periodos_input: list[dict],
-    observacao_militar: str | None = None,
-) -> PafFeriasPlano:
-    """Valida todas as regras de fracionamento, limites do ano e ordem
-    cronológica estrita e cria/atualiza o registro em `PafFeriasPlano`."""
-    garantir_colunas_paf_ferias_plano()
-
-    direito = calcular_direito_dias_ferias(militar)
-    _, plano_existente = obter_paf_e_plano_do_militar(militar.id, ano)
-
-    if plano_existente and not militar_pode_editar_plano(plano_existente):
-        raise ValueError(
-            "Suas datas de usufruto já foram validadas pela chefia e não podem ser alteradas diretamente."
-        )
-
+def validar_periodos_usufruto(*, direito: int, ano: int, modalidade: str, periodos_input: list[dict]):
+    """Regras de fracionamento, limites do ano e ordem cronológica dos períodos de usufruto.
+    Usada pelo militar (ao enviar) e pela chefia (ao alterar). Devolve (modalidade, períodos)."""
     modalidade = (modalidade or "").strip()
     if direito == 40:
         modalidade = "20-20"
@@ -308,6 +296,33 @@ def validar_e_salvar_plano_usufruto(
                 f"respeitar o intervalo de 6 meses entre os períodos (o 2º período deve iniciar a partir de "
                 f"{min_inicio_p2.strftime('%d/%m/%Y')})."
             )
+    return modalidade, periodos_validados
+
+
+def validar_e_salvar_plano_usufruto(
+    *,
+    militar: Militar,
+    usuario_id: int,
+    ano: int,
+    modalidade: str,
+    periodos_input: list[dict],
+    observacao_militar: str | None = None,
+) -> PafFeriasPlano:
+    """Valida todas as regras de fracionamento, limites do ano e ordem
+    cronológica estrita e cria/atualiza o registro em `PafFeriasPlano`."""
+    garantir_colunas_paf_ferias_plano()
+
+    direito = calcular_direito_dias_ferias(militar)
+    _, plano_existente = obter_paf_e_plano_do_militar(militar.id, ano)
+
+    if plano_existente and not militar_pode_editar_plano(plano_existente):
+        raise ValueError(
+            "Suas datas de usufruto já foram validadas pela chefia e não podem ser alteradas diretamente."
+        )
+
+    modalidade, periodos_validados = validar_periodos_usufruto(
+        direito=direito, ano=ano, modalidade=modalidade, periodos_input=periodos_input
+    )
 
     agora = now_manaus_naive()
     if not plano_existente:
@@ -346,6 +361,9 @@ def validar_e_salvar_plano_usufruto(
     plano.observacao_militar = (observacao_militar or "").strip() or None
     plano.status = "pendente"
     plano.motivo_indeferimento = None
+    plano.alterado_pela_chefia = False
+    plano.motivo_alteracao = None
+    plano.periodos_originais = None
     plano.avaliado_por_user_id = None
     plano.avaliado_em = None
     plano.updated_at = agora
@@ -437,12 +455,66 @@ def _sincronizar_plano_aprovado_em_paf(plano: PafFeriasPlano, avaliador_user_id:
     paf_row.data_alteracao = now_manaus_naive()
 
 
+def _resumo_periodos(plano: PafFeriasPlano) -> str:
+    partes = []
+    for n in (1, 2, 3):
+        ini, fim, qtd = getattr(plano, f"inicio_p{n}"), getattr(plano, f"fim_p{n}"), getattr(plano, f"qtd_dias_p{n}")
+        if ini:
+            partes.append(f"{ini.strftime('%d/%m/%Y')} a {fim.strftime('%d/%m/%Y') if fim else '?'} ({qtd} d)")
+    return "; ".join(partes)
+
+
+def _alterar_periodos_pela_chefia(plano, chefe_user, motivo, modalidade, periodos_input) -> None:
+    """A chefia (cmt/chefe/diretor) muda os períodos pedidos pelo militar para
+    garantir a continuidade do serviço da OBM. Valem as mesmas regras do militar
+    (dias, ordem, 6 meses nos 40 dias, dentro do ano). A alteração já fica
+    aprovada, com o motivo e as datas originais guardados para o militar ver."""
+    motivo_limpo = (motivo or "").strip()
+    if not motivo_limpo:
+        raise ValueError("Informe o motivo da alteração (ex.: necessidade do serviço da OBM). O militar vê esse texto.")
+    if (plano.status or "").strip().lower() == "validado":
+        raise ValueError("Essas férias já foram homologadas pela DP. A alteração agora é feita no SIGA.")
+    if getattr(chefe_user, "militar_id", None) and chefe_user.militar_id == plano.militar_id:
+        raise PermissionError("Você não pode alterar as suas próprias férias.")
+
+    direito = plano.direito_total_dias if plano.direito_total_dias in (30, 40) else 30
+    _, novos = validar_periodos_usufruto(
+        direito=direito, ano=plano.ano_referencia, modalidade=modalidade or "", periodos_input=periodos_input
+    )
+    antes = _resumo_periodos(plano)
+
+    for n in (1, 2, 3):
+        p = novos[n - 1] if n <= len(novos) else None
+        setattr(plano, f"qtd_dias_p{n}", p["qtd_dias"] if p else None)
+        setattr(plano, f"inicio_p{n}", p["inicio"] if p else None)
+        setattr(plano, f"fim_p{n}", p["fim"] if p else None)
+        setattr(plano, f"mes_usufruto_p{n}", p["mes_usufruto"] if p else None)
+
+    depois = _resumo_periodos(plano)
+    if depois == antes:
+        raise ValueError("Os períodos informados são iguais aos que o militar pediu. Use Validar, ou mude as datas.")
+
+    agora = now_manaus_naive()
+    if not plano.alterado_pela_chefia:  # guarda sempre o pedido ORIGINAL do militar
+        plano.periodos_originais = antes
+    plano.alterado_pela_chefia = True
+    plano.motivo_alteracao = motivo_limpo
+    plano.status = "aprovado_chefe"
+    plano.motivo_indeferimento = None
+    plano.avaliado_por_user_id = chefe_user.id
+    plano.avaliado_em = agora
+    plano.updated_at = agora
+    _sincronizar_plano_aprovado_em_paf(plano, chefe_user.id)
+
+
 def avaliar_plano_usufruto_chefia(
     *,
     plano_id: int,
     chefe_user: User,
     acao: str,
     motivo: str | None = None,
+    modalidade: str | None = None,
+    periodos_input: list[dict] | None = None,
 ) -> PafFeriasPlano:
     """Valida (aprova) ou indefere a solicitação de datas de usufruto de um militar."""
     garantir_colunas_paf_ferias_plano()
@@ -463,6 +535,8 @@ def avaliar_plano_usufruto_chefia(
         plano.avaliado_em = agora
         plano.updated_at = agora
         _sincronizar_plano_aprovado_em_paf(plano, chefe_user.id)
+    elif acao == "alterar":
+        _alterar_periodos_pela_chefia(plano, chefe_user, motivo, modalidade, periodos_input or [])
     elif acao in ("indeferir", "reprovar"):
         motivo_limpo = (motivo or "").strip()
         if not motivo_limpo:

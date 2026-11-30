@@ -37,6 +37,14 @@ import pandas as pd
 
 
 bp_paf = Blueprint("paf", __name__, url_prefix="/paf")
+
+
+@bp_paf.before_app_request
+def _garantir_colunas_da_chefia():
+    """Cria, uma vez só por processo, as colunas novas de `sigdp_paf_ferias_plano`
+    (alteração do período pela chefia) se o banco ainda não as tem. Se o usuário do
+    banco não puder alterar tabela, rode unificacao/sql/001_paf_alteracao_chefia.sql."""
+    garantir_colunas_paf_ferias_plano()
 MESES_PT = ["", "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
             "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"]
 
@@ -568,16 +576,30 @@ def avaliar_usufruto_chefia(plano_id: int):
     acao = (request.form.get("acao") or "").strip().lower()
     motivo = (request.form.get("motivo") or "").strip()
 
+    periodos_input = []
+    for idx in (1, 2, 3):
+        qtd_d = request.form.get(f"qtd_dias_{idx}", type=int)
+        ini_s = (request.form.get(f"inicio_{idx}") or "").strip()
+        if qtd_d or ini_s:
+            periodos_input.append({"qtd_dias": qtd_d, "inicio": ini_s})
+
     try:
         plano = avaliar_plano_usufruto_chefia(
             plano_id=plano_id,
             chefe_user=current_user,
             acao=acao,
             motivo=motivo,
+            modalidade=(request.form.get("modalidade") or "").strip(),
+            periodos_input=periodos_input,
         )
         nome_mil = plano.militar.nome_completo if plano.militar else f"Militar #{plano.militar_id}"
         if acao in ("aprovar", "validar"):
             flash(f"Férias de {nome_mil} validadas com sucesso!", "success")
+        elif acao == "alterar":
+            flash(
+                f"Período de {nome_mil} alterado e validado. O militar vê as novas datas e o motivo.",
+                "success",
+            )
         else:
             flash(
                 f"Solicitação de {nome_mil} indeferida. O militar já pode ajustar e reenviar as datas.",

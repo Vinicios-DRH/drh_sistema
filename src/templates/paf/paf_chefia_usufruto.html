@@ -311,6 +311,12 @@
                   {{ pl.inicio_p3.strftime('%d/%m/%Y') }} a {{ pl.fim_p3.strftime('%d/%m/%Y') if pl.fim_p3 else '—' }}
                 </div>
                 {% endif %}
+                {% if pl.alterado_pela_chefia %}
+                <div class="small text-primary mt-1">
+                  <i class="bi bi-pencil-square me-1"></i><b>Alterado pela chefia:</b> {{ pl.motivo_alteracao }}
+                  {% if pl.periodos_originais %}<br><span class="text-muted">Pedido do militar: {{ pl.periodos_originais }}</span>{% endif %}
+                </div>
+                {% endif %}
                 {% if pl.observacao_militar %}
                 <div class="small text-secondary mt-1">
                   <i class="bi bi-chat-left-text me-1"></i><em>Obs. militar: {{ pl.observacao_militar }}</em>
@@ -346,6 +352,19 @@
                 </form>
                 {% endif %}
 
+                {% if item.cat_status != 'nao_enviou' and pl.status != 'validado' %}
+                <button type="button" class="btn btn-sm btn-outline-primary"
+                  title="Mudar o período para a continuidade do serviço da OBM"
+                  data-plano="{{ pl.id }}" data-nome="{{ item.pg_sigla }} {{ m.nome_completo }}"
+                  data-direito="{{ pl.direito_total_dias }}" data-modalidade="{{ item.modalidade }}"
+                  data-ano="{{ ano }}"
+                  data-inicio1="{{ pl.inicio_p1.isoformat() if pl.inicio_p1 else '' }}"
+                  data-inicio2="{{ pl.inicio_p2.isoformat() if pl.inicio_p2 else '' }}"
+                  data-inicio3="{{ pl.inicio_p3.isoformat() if pl.inicio_p3 else '' }}"
+                  onclick="abrirModalAlterar(this)">
+                  <i class="bi bi-calendar2-week me-1"></i> Alterar período
+                </button>
+                {% endif %}
                 <button type="button" class="btn btn-sm btn-outline-danger"
                   onclick="abrirModalIndeferir({{ pl.id }}, '{{ item.pg_sigla }} {{ m.nome_completo|e }}')">
                   <i class="bi bi-x-circle me-1"></i> Indeferir
@@ -371,6 +390,40 @@
 </div>
 
 <!-- Modal de Indeferimento com Motivo -->
+<div class="modal fade" id="modalAlterarUsufruto" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <form class="modal-content" method="POST" id="formAlterarUsufruto">
+      <input type="hidden" name="acao" value="alterar">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold text-primary"><i class="bi bi-calendar2-week me-2"></i>Alterar período de férias</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-2">Militar: <strong id="nomeMilitarAlterar"></strong></p>
+        <div class="alert alert-info py-2 small mb-3">
+          Use quando o período pedido atrapalha o serviço da OBM. Valem as mesmas regras do militar
+          (dias, ordem dos períodos, dentro do ano; nos 40 dias, 6 meses entre os períodos).
+          Ao salvar, as férias já ficam <b>validadas</b> com as novas datas.
+        </div>
+        <div class="row g-2 mb-2">
+          <div class="col-md-6" id="boxModalidade">
+            <label class="form-label fw-bold small">Parcelamento</label>
+            <select name="modalidade" id="selModalidadeAlterar" class="form-select form-select-sm"></select>
+          </div>
+        </div>
+        <div id="periodosAlterar"></div>
+        <label class="form-label fw-bold small mt-2">Motivo da alteração (o militar vê)</label>
+        <textarea name="motivo" id="inputMotivoAlterar" rows="2" class="form-control" required
+                  placeholder="Ex.: Necessidade do serviço da OBM no mês solicitado."></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button type="submit" class="btn btn-primary fw-bold"><i class="bi bi-check-lg me-1"></i>Salvar e validar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <div class="modal fade" id="modalIndeferirUsufruto" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
     <form class="modal-content" method="POST" id="formIndeferirUsufruto">
@@ -450,6 +503,51 @@
       }
     });
   });
+
+  const MODALIDADES_30 = {'30': [30], '15-15': [15, 15], '10-20': [10, 20], '20-10': [20, 10], '10-10-10': [10, 10, 10]};
+  let _inicios = ['', '', ''];
+
+  function desenharPeriodosAlterar(chave, direito, ano) {
+    const dias = direito === 40 ? [20, 20] : MODALIDADES_30[chave];
+    const box = document.getElementById('periodosAlterar');
+    box.innerHTML = '';
+    dias.forEach((qtd, i) => {
+      const n = i + 1;
+      box.insertAdjacentHTML('beforeend',
+        `<div class="row g-2 align-items-end mb-2">
+           <div class="col-3"><label class="form-label small fw-bold mb-1">${n}º período</label>
+             <input type="number" name="qtd_dias_${n}" value="${qtd}" readonly class="form-control form-control-sm bg-light"></div>
+           <div class="col-5"><label class="form-label small mb-1">Início</label>
+             <input type="date" name="inicio_${n}" value="${_inicios[i] || ''}" min="${ano}-01-01" max="${ano}-12-31" required class="form-control form-control-sm"></div>
+           <div class="col-4 small text-muted">${qtd} dias</div>
+         </div>`);
+    });
+  }
+
+  function abrirModalAlterar(btn) {
+    const d = btn.dataset, direito = parseInt(d.direito, 10), ano = parseInt(d.ano, 10);
+    const form = document.getElementById('formAlterarUsufruto');
+    form.action = "{{ url_for('paf.avaliar_usufruto_chefia', plano_id=0) }}".replace('/0', '/' + d.plano);
+    document.getElementById('nomeMilitarAlterar').textContent = d.nome;
+    document.getElementById('inputMotivoAlterar').value = '';
+    _inicios = [d.inicio1, d.inicio2, d.inicio3];
+    const sel = document.getElementById('selModalidadeAlterar');
+    const box = document.getElementById('boxModalidade');
+    sel.innerHTML = '';
+    if (direito === 40) {
+      box.style.display = 'none';
+      sel.insertAdjacentHTML('beforeend', '<option value="20-20" selected>20 + 20</option>');
+    } else {
+      box.style.display = '';
+      Object.keys(MODALIDADES_30).forEach(k => {
+        sel.insertAdjacentHTML('beforeend',
+          `<option value="${k}" ${k === d.modalidade ? 'selected' : ''}>${k.replaceAll('-', ' + ')}${k === '30' ? ' dias' : ''}</option>`);
+      });
+    }
+    sel.onchange = () => desenharPeriodosAlterar(sel.value, direito, ano);
+    desenharPeriodosAlterar(sel.value, direito, ano);
+    new bootstrap.Modal(document.getElementById('modalAlterarUsufruto')).show();
+  }
 
   function abrirModalIndeferir(planoId, nomeMilitar) {
     const form = document.getElementById('formIndeferirUsufruto');
