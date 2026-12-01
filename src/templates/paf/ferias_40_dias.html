@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}Direito a 40 dias — SIGDP{% endblock %}
+{% block body %}
+<div class="container-fluid py-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <h3 class="fw-bold mb-1"><i class="bi bi-calendar-plus me-2"></i>Direito a 40 dias de férias</h3>
+      <p class="text-muted small mb-0">
+        Quem está aqui tem férias de 40 dias (obrigatoriamente 20 + 20, com 6 meses entre os períodos) no PAF e no módulo de Férias.
+        Remover não apaga: o registro vai para o histórico com quem removeu, quando e por quê.
+      </p>
+    </div>
+    <span class="badge text-bg-primary fs-6">{{ ativos|length }} com direito</span>
+  </div>
+
+  <div class="card shadow-sm mb-3">
+    <div class="card-body">
+      <h6 class="fw-bold">Adicionar militar</h6>
+      <form method="get" action="{{ url_for('ferias_40_dias') }}" class="row g-2 mb-2">
+        <div class="col-md-6">
+          <input type="text" name="q" value="{{ busca }}" class="form-control form-control-sm"
+                 placeholder="Nome, nome de guerra, matrícula ou CPF (mín. 3 letras)">
+        </div>
+        <div class="col-auto"><button class="btn btn-sm btn-primary"><i class="bi bi-search"></i> Buscar</button></div>
+      </form>
+      {% if busca and not resultados %}
+        <div class="small text-muted">Nenhum militar ativo encontrado para "{{ busca }}".</div>
+      {% endif %}
+      {% for m in resultados %}
+      <div class="d-flex flex-wrap align-items-center gap-2 border-top py-2">
+        <div class="flex-grow-1">
+          <strong>{{ m.posto_grad.sigla if m.posto_grad else '' }} {{ m.nome_completo }}</strong>
+          <span class="small text-muted">· id {{ m.id }} · matr. {{ m.matricula or '—' }} · {{ m.especialidade.ocupacao if m.especialidade else '—' }}</span>
+        </div>
+        {% if m.id in ids_ativos %}
+          <span class="badge text-bg-success">já tem 40 dias</span>
+        {% else %}
+        <form method="post" action="{{ url_for('ferias_40_dias_incluir') }}" class="d-flex gap-1">
+          <input type="hidden" name="militar_id" value="{{ m.id }}">
+          <input type="hidden" name="q" value="{{ busca }}">
+          <input type="text" name="motivo" required class="form-control form-control-sm" style="min-width:260px"
+                 placeholder="Motivo (ex.: técnico de RX)">
+          <button class="btn btn-sm btn-success"><i class="bi bi-plus-lg"></i> Adicionar</button>
+        </form>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="card shadow-sm mb-3">
+    <div class="card-body">
+      <h6 class="fw-bold">Com direito a 40 dias</h6>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead class="table-light"><tr><th>id</th><th>Militar</th><th>Especialidade</th><th>Motivo</th><th>Incluído</th><th class="text-end">Remover</th></tr></thead>
+          <tbody>
+          {% for r in ativos %}
+            {% set m = r.militar %}
+            <tr>
+              <td>{{ r.militar_id }}</td>
+              <td><strong>{{ m.posto_grad.sigla if m and m.posto_grad else '' }} {{ m.nome_completo if m else '—' }}</strong>
+                {% if m and m.inativo %}<span class="badge text-bg-secondary ms-1">inativo</span>{% endif %}</td>
+              <td class="small">{{ m.especialidade.ocupacao if m and m.especialidade else '—' }}</td>
+              <td class="small">{{ r.motivo or '—' }}</td>
+              <td class="small">{{ r.incluido_em.strftime('%d/%m/%Y') if r.incluido_em else '—' }}
+                {% if r.incluido_por %}<br><span class="text-muted">{{ r.incluido_por.nome }}</span>{% endif %}</td>
+              <td class="text-end">
+                <form method="post" action="{{ url_for('ferias_40_dias_remover', registro_id=r.id) }}" class="d-inline-flex gap-1"
+                      onsubmit="return confirm('Remover o direito a 40 dias? O militar volta a ter 30 dias.');">
+                  <input type="text" name="motivo" required class="form-control form-control-sm" placeholder="Motivo da remoção">
+                  <button class="btn btn-sm btn-outline-danger"><i class="bi bi-dash-lg"></i></button>
+                </form>
+              </td>
+            </tr>
+          {% else %}
+            <tr><td colspan="6" class="text-muted text-center py-3">Ninguém com direito a 40 dias.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  {% if historico %}
+  <div class="card shadow-sm">
+    <div class="card-body">
+      <h6 class="fw-bold">Histórico de remoções</h6>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 small">
+          <thead class="table-light"><tr><th>id</th><th>Militar</th><th>Teve de</th><th>até</th><th>Motivo da remoção</th><th>Por</th></tr></thead>
+          <tbody>
+          {% for r in historico %}
+            <tr>
+              <td>{{ r.militar_id }}</td>
+              <td>{{ r.militar.nome_completo if r.militar else '—' }}</td>
+              <td>{{ r.incluido_em.strftime('%d/%m/%Y') if r.incluido_em else '—' }}</td>
+              <td>{{ r.removido_em.strftime('%d/%m/%Y %H:%M') if r.removido_em else '—' }}</td>
+              <td>{{ r.motivo_remocao or '—' }}</td>
+              <td>{{ r.removido_por.nome if r.removido_por else '—' }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -24,7 +24,7 @@ def total_dias_expr():
 
 def direito_expr():
     return case(
-        (Militar.id.in_(MILITARES_40_IDS), 40),
+        (Militar.id.in_(sorted(MILITARES_40_IDS) or [0]), 40),
         else_=30
     ).label("direito_total_dias")
 
