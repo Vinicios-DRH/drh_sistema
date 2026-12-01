@@ -11,10 +11,16 @@ SIGA, pasta `unificacao/` (branch `unificacao-sigdp`).
   `unificacao/renomear_tabelas.py` (idempotente; rode de novo se entrar
   model novo).
 - **Militar** é a ficha do SIGA: o model `Militar` tem os mesmos atributos
-  de antes, mas lê e grava em `servidor_publico` + `militar` (SIGA) +
-  `sigdp_militar` (o que só o SIGDP usa). Dados pessoais, contato, posto,
-  quadro, nome de guerra e ativo/inativo são os do SIGA. Militar não é
-  excluído (inativa-se no SIGA). Militar criado aqui nasce na ficha do SIGA.
+  de antes, mas lê e grava em `servidor_publico` (dados pessoais, CPF,
+  contato, estado civil, inclusão, naturalidade, dados físicos, ativo) +
+  `militar` do SIGA (nome de guerra, posto, quadro, localidade,
+  especialidade) + `sigdp_militar` (só o que é do SIGDP). Tipos que convertem
+  sozinhos: CPF (com máscara no SIGDP, só números no SIGA), estado civil (id
+  no SIGDP, texto no SIGA), bigode (booleano/"Sim"), medidas (texto/número).
+  Militar não é excluído (inativa-se no SIGA).
+- **Cadastros de apoio** (localidade, especialidade, modalidade, motivo,
+  destino) são as tabelas do SIGA; os ids fixos no código foram trocados
+  pelos do SIGA. Requer a migração 002 do SIGA (`unificacao/migrar_002_modelo_siga.py`).
 - **Posto, quadro e OBM** são as tabelas do SIGA (mesmos ids). Atributos
   mantidos: `Quadro.quadro`/`descricao` → colunas `sigla`/`nomeQuadro`.
 - **Login único**: `User` é o perfil do SIGDP (`sigdp_user`), ligado à

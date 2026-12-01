@@ -178,7 +178,7 @@ def tabela_militares():
         adisposicao_count = sum(
             1
             for militar in militares_filtrados
-            if militar.modalidade_id == 2
+            if militar.modalidade_id == 3  # À DISPOSIÇÃO (SIGA)
         )
 
         militares_paginados = (

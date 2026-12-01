@@ -29,7 +29,7 @@ from src.models import (
 # Mesmo critério já usado na home (obter_estatisticas_militares): a
 # especialidade "COMBATENTE" é a id 3; qualquer outra especialidade conta
 # como "saúde" pra fins desse filtro.
-ESPECIALIDADE_COMBATENTE_ID = 3
+ESPECIALIDADE_COMBATENTE_ID = 16  # COMBATENTE (id do SIGA)
 
 DESTINOS_VALIDOS = {"COMBATENTE", "SAUDE", "AMBOS"}
 

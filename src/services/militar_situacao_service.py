@@ -232,13 +232,13 @@ def encerrar_lts_vigente(militar_id):
 # Modalidade "PRONTO", motivo "SEM AGREGAÇÕES" e destino "CBMAM" — para onde
 # o militar volta automaticamente quando a situação em curso (Agregação, À
 # Disposição, Licença Especial ou LTS) termina.
-MODALIDADE_PRONTO_ID = 8
+MODALIDADE_PRONTO_ID = 1  # ids do SIGA
 MOTIVO_SEM_AGREGACOES_ID = 1
-DESTINO_CBMAM_ID = 6
+DESTINO_CBMAM_ID = 157
 
 # Modalidade "À DISPOSIÇÃO" — é o campo que sincronizar_blocos_funcionais usa
 # pra decidir se o bloco de À Disposição se aplica (ver nota lá).
-MODALIDADE_A_DISPOSICAO_ID = 2
+MODALIDADE_A_DISPOSICAO_ID = 3
 
 
 def militar_com_modalidade_a_disposicao_expr():

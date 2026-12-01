@@ -223,8 +223,8 @@ def update_gestao_chefia():
         
         arquivo_modalidade = request.files.get('arquivo_modalidade')
         
-        # Ignora a obrigatoriedade de arquivo se for a modalidade 8 (Pronto)
-        if modalidade_id and modalidade_id != 8:
+        # Ignora a obrigatoriedade de arquivo se for a modalidade PRONTO (id 1 no SIGA)
+        if modalidade_id and modalidade_id != 1:
             if arquivo_modalidade and arquivo_modalidade.filename:
                 pasta_licencas = f"{pasta_base_militar}/licencas"
                 mod_obj = Modalidade.query.get(modalidade_id)
