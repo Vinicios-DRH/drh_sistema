@@ -7,6 +7,7 @@ from sqlalchemy import and_, func, or_
 
 from src import bcrypt, database
 from src.caminhos import arquivo_src
+# ids dos cadastros de apoio = ids do SIGA (banco unificado)
 from src.models import (
     LicencaEspecial,
     LicencaParaTratamentoDeSaude,
@@ -134,7 +135,7 @@ def obter_estatisticas_militares():
             MilitaresAgregados.fim_periodo_agregacao
         ))
         # ajuste se esse ID não for o certo
-        .filter(MilitaresAgregados.modalidade_id == 5)
+        .filter(MilitaresAgregados.modalidade_id == 21)
         .count()
     )
 
@@ -147,7 +148,7 @@ def obter_estatisticas_militares():
             MilitaresAgregados.fim_periodo_agregacao
         ))
         # ajuste conforme tua regra real
-        .filter(MilitaresAgregados.modalidade_id == 2)
+        .filter(MilitaresAgregados.modalidade_id == 3)
         .count()
     )
 
@@ -160,27 +161,27 @@ def obter_estatisticas_militares():
             MilitaresAgregados.fim_periodo_agregacao
         ))
         # ajuste conforme tua regra real
-        .filter(MilitaresAgregados.modalidade_id == 4)
+        .filter(MilitaresAgregados.modalidade_id == 5)
         .count()
     )
 
     # Especialidades / saúde / localidade
     militares_combatentes = militares_ativos.filter(
-        Militar.especialidade_id == 3
+        Militar.especialidade_id == 16
     ).count()
 
     militares_saude = militares_ativos.filter(
-        Militar.especialidade_id.in_([1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+        Militar.especialidade_id.in_([14, 15, 17, 18, 25, 19, 20, 21, 22, 23, 24])
     ).count()
 
-    cbc = militares_ativos.filter(Militar.localidade_id == 1).count()
-    cbi = militares_ativos.filter(Militar.localidade_id == 2).count()
+    cbc = militares_ativos.filter(Militar.localidade_id == 23).count()
+    cbi = militares_ativos.filter(Militar.localidade_id == 19).count()
 
     # Quadros
     qobm = militares_ativos.filter(and_(
         Militar.posto_grad_id.in_([9, 10, 11, 12, 13, 14]),
         Militar.quadro_id == 2,
-        Militar.especialidade_id == 3
+        Militar.especialidade_id == 16
     )).count()
 
     qoabm = militares_ativos.filter(and_(
@@ -191,31 +192,31 @@ def obter_estatisticas_militares():
     qcobm_medico = militares_ativos.filter(and_(
         Militar.posto_grad_id.in_([9, 10, 11, 12, 13, 14]),
         Militar.quadro_id == 5,
-        Militar.especialidade_id.in_([7, 8, 9])
+        Militar.especialidade_id.in_([19, 20, 21])
     )).count()
 
     qcobm_enfermeiro = militares_ativos.filter(and_(
         Militar.posto_grad_id.in_([9, 10, 11, 12, 13, 14]),
         Militar.quadro_id == 5,
-        Militar.especialidade_id == 5
+        Militar.especialidade_id == 18
     )).count()
 
     qcobm_dentista = militares_ativos.filter(and_(
         Militar.posto_grad_id.in_([9, 10, 11, 12, 13, 14]),
         Militar.quadro_id == 5,
-        Militar.especialidade_id == 4
+        Militar.especialidade_id == 17
     )).count()
 
     qcobm_assistente_social = militares_ativos.filter(and_(
         Militar.posto_grad_id.in_([9, 10, 11, 12, 13, 14]),
         Militar.quadro_id == 5,
-        Militar.especialidade_id == 2
+        Militar.especialidade_id == 15
     )).count()
 
     qcobm_farmaceutico = militares_ativos.filter(and_(
         Militar.posto_grad_id.in_([9, 10, 11, 12, 13, 14]),
         Militar.quadro_id == 5,
-        Militar.especialidade_id == 6
+        Militar.especialidade_id == 25
     )).count()
 
     qcobm_al_01 = militares_ativos.filter(and_(
@@ -226,25 +227,25 @@ def obter_estatisticas_militares():
     qobm_al_01 = militares_ativos.filter(and_(
         Militar.posto_grad_id == 7,
         Militar.quadro_id == 7,
-        Militar.especialidade_id == 3
+        Militar.especialidade_id == 16
     )).count()
 
     qpbm = militares_ativos.filter(and_(
         Militar.posto_grad_id.in_([1, 2, 3, 4, 5, 6]),
         Militar.quadro_id == 1,
-        Militar.especialidade_id == 3
+        Militar.especialidade_id == 16
     )).count()
 
     qpebm = militares_ativos.filter(and_(
         Militar.posto_grad_id == 6,
         Militar.quadro_id == 6,
-        Militar.especialidade_id == 3
+        Militar.especialidade_id == 16
     )).count()
 
     qcpbm = militares_ativos.filter(and_(
         Militar.posto_grad_id.in_([1, 2, 3, 4, 5, 6]),
         Militar.quadro_id == 4,
-        Militar.especialidade_id.in_([1, 10, 11, 12])
+        Militar.especialidade_id.in_([14, 22, 23, 24])
     )).count()
 
     # Situações por período vigente
@@ -271,7 +272,7 @@ def obter_estatisticas_militares():
     )
 
     maternidade = militares_ativos.filter(
-        Militar.modalidade_id == 5
+        Militar.modalidade_id == 21
     ).count()
 
     return {

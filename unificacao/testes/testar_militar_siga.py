@@ -25,6 +25,29 @@ with app.app_context():
     checa(q("select ativo from servidor_publico where id=821") == 0, "inativar no SIGDP inativa a ficha do SIGA")
     m.inativo = False; database.session.flush()
 
+    # dados pessoais que agora moram na servidor_publico (modelo do SIGA)
+    from datetime import date
+    m.estado_civil = 2; m.bigode = True; m.medida_calca = "44"; m.medida_cabeca = "57"
+    m.medida_camisa = "G"; m.tipo_sanguineo = "O+"; m.altura = 1.8; m.local_nascimento = "Manaus"
+    m.inclusao = date(2010, 5, 3); m.efetivo_servico = date(2010, 5, 3)
+    database.session.flush()
+    linha = database.session.execute(text(
+        "select estado_civil, bigode, calca, `medida_cabeça`, camisa, tipo_sanguineo, altura, cidade_nascimento, "
+        "date(data_inclusao), data_efetivo_servico from servidor_publico where id=821")).first()
+    checa(tuple(linha[:8]) == ("CASADO (A)", "Sim", 44, 57.0, "G", "O+", 1.8, "Manaus"),
+          f"estado civil, físicos e naturalidade gravados na servidor_publico: {tuple(linha[:8])}")
+    checa(str(linha[8]) == "2010-05-03" and str(linha[9]) == "2010-05-03", "inclusão e efetivo serviço na servidor_publico")
+    database.session.expire(m)
+    checa(m.estado_civil == 2 and m.bigode is True and m.medida_calca == "44" and m.inclusao == date(2010, 5, 3),
+          "SIGDP lê de volta no formato de sempre (id, booleano, texto, data)")
+    m.inclusao = None; database.session.flush()
+    checa(q("select date(data_inclusao) from servidor_publico where id=821") is not None,
+          "inclusão vazia no SIGDP não apaga a do SIGA (é obrigatória lá)")
+    checa(Militar.query.filter_by(cpf=m.cpf).count() == 1 and Militar.query.filter(Militar.cpf == m.cpf_siga).count() == 1,
+          "busca por CPF funciona com e sem máscara")
+    checa(m.localidade is not None and m.localidade.__tablename__ == "localidade",
+          "localidade vem da tabela do SIGA")
+
     novo = Militar(nome_completo="NOVO PELO SIGDP", cpf="000.000.002-72", posto_grad_id=1, quadro_id=1,
                    nome_guerra="NOVO", inativo=False)
     database.session.add(novo); database.session.flush()

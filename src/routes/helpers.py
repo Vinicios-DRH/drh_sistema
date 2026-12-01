@@ -33,7 +33,7 @@ from dateutil.relativedelta import relativedelta
 
 MANAUS_TZ = ZoneInfo("America/Manaus")
 OBMS_OPERACIONAIS_CAPITAL = [2, 5, 7, 15, 26, 35, 59, 60, 61, 62, 63, 65, 86]
-LOCALIDADE_CAPITAL_ID = 1
+LOCALIDADE_CAPITAL_ID = 23  # CBMC (id do SIGA)
 
 
 # def now_manaus_naive() -> datetime:
@@ -388,7 +388,7 @@ def _estatisticas_operacional_capital(filtros=None):
             Militar.localidade_id == LOCALIDADE_CAPITAL_ID,
             MilitarObmFuncao.data_fim.is_(None),
             MilitarObmFuncao.obm_id.in_(OBMS_OPERACIONAIS_CAPITAL),
-            Militar.especialidade_id == 3
+            Militar.especialidade_id == 16
         )
     )
 
@@ -401,7 +401,7 @@ def _estatisticas_operacional_capital(filtros=None):
             Militar.localidade_id == LOCALIDADE_CAPITAL_ID,
             MilitarObmFuncao.data_fim.is_(None),
             MilitarObmFuncao.obm_id.in_(OBMS_OPERACIONAIS_CAPITAL),
-            Militar.especialidade_id.in_([1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+            Militar.especialidade_id.in_([14, 15, 17, 18, 25, 19, 20, 21, 22, 23, 24])
         )
     )
 

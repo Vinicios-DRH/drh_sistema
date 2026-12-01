@@ -108,6 +108,13 @@ def formulario_atualizacao_cadastral():
         flash("⚠️ Acesso restrito à atualização cadastral.", "danger")
         return redirect(url_for('home'))
 
+    # Tela antiga (nenhum menu aponta para cá): a atualização cadastral do
+    # militar é a do módulo atualizacao_cadastral. Antes da unificação esta rota
+    # quase nunca achava o militar (CPF com/sem máscara); agora acha, então
+    # manda para a tela certa em vez de abrir este formulário desatualizado.
+    if request.method == "GET":
+        return redirect(url_for('atualizacao_cadastral.atualizar'))
+
     # Busca o militar vinculado ao CPF do usuário logado
     militar = Militar.query.filter_by(cpf=current_user.cpf).first()
 

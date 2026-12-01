@@ -90,7 +90,7 @@ def ensure_militar_from_aluno(aluno, user=None, obm_padrao=26, funcao_padrao=27)
             # mínimos para seus formulários/consultas:
             posto_grad_id=17,
             quadro_id=1,
-            modalidade_id=9,          # "ALUNO" (ou o que 9 representa)
+            modalidade_id=23,         # EM CURSO (id do SIGA)
             pronto="SIM",           # opcional; ajuste se preferir None
             inativo=False,
             data_criacao=datetime.utcnow(),
