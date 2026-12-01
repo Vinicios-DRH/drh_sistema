@@ -1827,6 +1827,32 @@ class NovoPaf(database.Model):
     )
 
 
+class Ferias40Dias(database.Model):
+    """Quem tem direito a 40 dias de férias (20 + 20, exposição a raio-X).
+
+    Nada é apagado: remover o direito só marca `ativo = False` com quem
+    removeu, quando e por quê. Incluir de novo cria outra linha. Assim fica o
+    histórico completo. Mantido pelo super usuário em /paf/40-dias."""
+    __tablename__ = "sigdp_ferias_40_dias"
+
+    id = database.Column(database.Integer, primary_key=True)
+    militar_id = database.Column(
+        database.Integer, database.ForeignKey('servidor_publico.id'), nullable=False, index=True)
+    ativo = database.Column(database.Boolean, nullable=False, default=True, server_default=text("1"))
+    motivo = database.Column(database.String(255), nullable=True)
+    incluido_por_user_id = database.Column(
+        database.Integer, database.ForeignKey('sigdp_user.id'), nullable=True)
+    incluido_em = database.Column(database.DateTime, nullable=False, default=now_manaus_naive)
+    removido_por_user_id = database.Column(
+        database.Integer, database.ForeignKey('sigdp_user.id'), nullable=True)
+    removido_em = database.Column(database.DateTime, nullable=True)
+    motivo_remocao = database.Column(database.String(255), nullable=True)
+
+    militar = database.relationship('Militar', foreign_keys=[militar_id])
+    incluido_por = database.relationship('User', foreign_keys=[incluido_por_user_id])
+    removido_por = database.relationship('User', foreign_keys=[removido_por_user_id])
+
+
 class PafFeriasPlano(database.Model):
     __tablename__ = 'sigdp_paf_ferias_plano'
 

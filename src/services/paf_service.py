@@ -18,7 +18,7 @@ from flask_login import current_user
 from openpyxl import Workbook
 from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
-from sqlalchemy import and_, case, func, or_
+from sqlalchemy import and_, bindparam, case, func, or_, text
 from sqlalchemy.orm import aliased, joinedload
 
 from src import database
@@ -138,11 +138,80 @@ def validate_vacation_period(start_date, days):
 
 # Militares com direito a 40 dias de férias (trabalham expostos a raio-x:
 # dentistas, técnicos de RX...). Fonte ÚNICA para o PAF (/paf) e para o módulo
-# de Férias (/ferias-chefe) — antes cada tela tinha a sua lista/regra.
-MILITARES_40_DIAS_IDS = frozenset({
+# de Férias (/ferias-chefe). A lista fica no BANCO (tabela sigdp_ferias_40_dias)
+# e o super usuário mantém em /paf/40-dias. Estes 19 ids eram a lista fixa do
+# código: entram no banco uma vez, na primeira vez que o sistema sobe.
+IDS_40_DIAS_ORIGINAIS = (
     1, 251, 356, 387, 410, 463, 506, 513, 612,
     676, 702, 749, 768, 798, 888, 902, 946, 948, 1026,
-})
+)
+
+
+class _Militares40Dias:
+    """Funciona como o conjunto fixo de antes (`id in ...`, `sorted(...)`),
+    mas lê do banco. Guarda por alguns segundos para não consultar o banco a
+    cada militar de uma lista; quem altera chama `invalidar()`."""
+    VALIDADE_SEGUNDOS = 30
+
+    def __init__(self):
+        self._ids = None
+        self._lido_em = 0.0
+
+    def _carregar(self):
+        import time
+        agora = time.monotonic()
+        if self._ids is None or agora - self._lido_em > self.VALIDADE_SEGUNDOS:
+            from src.models import Ferias40Dias
+            garantir_tabela_40_dias()
+            self._ids = frozenset(
+                r[0] for r in database.session.query(Ferias40Dias.militar_id)
+                .filter(Ferias40Dias.ativo.is_(True)).all()
+            )
+            self._lido_em = agora
+        return self._ids
+
+    def invalidar(self):
+        self._ids = None
+
+    def __contains__(self, militar_id):
+        return militar_id in self._carregar()
+
+    def __iter__(self):
+        return iter(self._carregar())
+
+    def __len__(self):
+        return len(self._carregar())
+
+
+MILITARES_40_DIAS_IDS = _Militares40Dias()
+_tabela_40_verificada = False
+
+
+def garantir_tabela_40_dias():
+    """Cria a tabela se não existir e, se ela estiver vazia, grava a lista que
+    estava no código (uma vez só: depois disso nada é apagado da tabela)."""
+    global _tabela_40_verificada
+    if _tabela_40_verificada:
+        return
+    from src.models import Ferias40Dias
+    try:
+        Ferias40Dias.__table__.create(bind=database.engine, checkfirst=True)
+        if not database.session.query(Ferias40Dias.id).first():
+            existentes = {
+                r[0] for r in database.session.execute(
+                    text("SELECT id FROM servidor_publico WHERE id IN :ids").bindparams(
+                        bindparam("ids", expanding=True)), {"ids": list(IDS_40_DIAS_ORIGINAIS)})
+            }
+            for militar_id in IDS_40_DIAS_ORIGINAIS:
+                if militar_id in existentes:
+                    database.session.add(Ferias40Dias(
+                        militar_id=militar_id, ativo=True,
+                        motivo="Lista anterior (estava fixa no código do SIGDP)"))
+            database.session.commit()
+        _tabela_40_verificada = True
+    except Exception:
+        database.session.rollback()
+        raise
 
 # 40 dias = 20 + 20, obrigatoriamente, com o 2º período começando mais de
 # 6 meses depois do FIM do 1º e terminando até 31/12 do mesmo ano.

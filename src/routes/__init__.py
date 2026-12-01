@@ -22,3 +22,4 @@ from . import cadastro_externo
 from . import cursos_cbmam_externo
 from . import pesquisa_institucional
 from . import entrada_siga
+from . import ferias_40_dias
