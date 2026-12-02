@@ -153,6 +153,11 @@ def _rule_paf_chefia_usufruto() -> bool:
     return usuario_eh_chefe_ou_gestor_paf(current_user)
 
 
+def _rule_painel_usufruto() -> bool:
+    from src.routes.painel_usufruto import pode_ver_painel_usufruto
+    return pode_ver_painel_usufruto()
+
+
 def pode_ver_ferias_super() -> bool:
     return is_super_or_perm("NAV_FERIAS_SUPER")
 
@@ -307,7 +312,8 @@ def build_nav(militar_id_atual: Optional[int] = None) -> List[Dict[str, Any]]:
         _mk_group(
             "Plano Anual de Férias",
             icon="fas fa-calendar-alt",
-            rule=(lambda: _rule_paf_usufruto() or _rule_paf_chefia_usufruto() or pode_paf or pode_paf_minhas or _is_super()),
+            rule=(lambda: _rule_paf_usufruto() or _rule_paf_chefia_usufruto() or pode_paf or pode_paf_minhas
+                  or _is_super() or _rule_painel_usufruto()),
             children=[
                 _mk_item(
                     "Solicitar Datas de Usufruto",
@@ -323,6 +329,11 @@ def build_nav(militar_id_atual: Optional[int] = None) -> List[Dict[str, Any]]:
                     "Validação da Chefia (Usufruto)",
                     "paf.chefia_usufruto",
                     rule=_rule_paf_chefia_usufruto,
+                ),
+                _mk_item(
+                    "Painel do Usufruto",
+                    "painel_usufruto",
+                    rule=_rule_painel_usufruto,
                 ),
                 _mk_item(
                     "Direito a 40 dias",
