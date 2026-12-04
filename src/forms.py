@@ -34,19 +34,25 @@ class MultiCheckboxField(SelectMultipleField):
 class FormMilitar(FlaskForm):
     nome_completo = StringField('Nome do Militar')
     nome_guerra = StringField('Nome de Guerra')
-    estado_civil = SelectField("Estado Civil", choices=[])
+    # Selects opcionais: têm a opção em branco e gravam NULL quando vazios.
+    estado_civil = SelectField("Estado Civil", choices=[], coerce=coerce_int_or_none,
+                               validators=[Optional()])
     nome_pai = StringField('Nome do Pai')
     nome_mae = StringField('Nome da Mãe')
-    posto_grad_id = SelectField('Posto/Graduação', choices=[])
-    quadro_id = SelectField('Quadro', choices=[])
+    posto_grad_id = SelectField('Posto/Graduação', choices=[], coerce=coerce_int_or_none,
+                                validators=[Optional()])
+    quadro_id = SelectField('Quadro', choices=[], coerce=coerce_int_or_none,
+                            validators=[Optional()])
     obm_ids_1 = SelectField('OBM', choices=[], coerce=coerce_int_or_none)
     funcao_ids_1 = SelectField('Função', choices=[], coerce=coerce_int_or_none)
     obm_ids_2 = SelectField('Segunda OBM', choices=[],
                             coerce=coerce_int_or_none)
     funcao_ids_2 = SelectField(
         'Segunda Função', choices=[], coerce=coerce_int_or_none)
-    localidade_id = SelectField('Localidade', choices=[])
-    funcao_gratificada_id = SelectField('Função Gratificada', choices=[])
+    localidade_id = SelectField('Localidade', choices=[], coerce=coerce_int_or_none,
+                                validators=[Optional()])
+    funcao_gratificada_id = SelectField('Função Gratificada', choices=[], coerce=coerce_int_or_none,
+                                        validators=[Optional()])
     transferencia = StringField("Transferência")
     antiguidade = StringField("Antiguidade")
     sexo = StringField("Sexo")
@@ -57,8 +63,10 @@ class FormMilitar(FlaskForm):
     inclusao = DateField("Inclusão", format='%Y-%m-%d')
     completa_25_inclusao = StringField("Completa 25 anos de inclusão")
     completa_30_inclusao = StringField("Completa 30 anos de inclusão")
-    punicao_id = SelectField("Punição", choices=[])
-    comportamento_id = SelectField("Comportamento", choices=[])
+    punicao_id = SelectField("Punição", choices=[], coerce=coerce_int_or_none,
+                             validators=[Optional()])
+    comportamento_id = SelectField("Comportamento", choices=[], coerce=coerce_int_or_none,
+                                   validators=[Optional()])
     efetivo_servico = DateField(
         "Efetivo Serviço", format='%Y-%m-%d', validators=[Optional()])
     completa_25_anos_sv = StringField("Completa 25 anos de Serviço")
@@ -68,7 +76,8 @@ class FormMilitar(FlaskForm):
     dias = IntegerField("Dias")
     total_dias = IntegerField("Total em dias")
     idade_reserva_grad = StringField("Idade para reserva por Grad.")
-    especialidade_id = SelectField("Especialidade", choices=[])
+    especialidade_id = SelectField("Especialidade", choices=[], coerce=coerce_int_or_none,
+                                   validators=[Optional()])
     matricula = StringField("Matrícula", render_kw={
                             "placeholder": "123.456-7 A"})
     rg = StringField("RG", render_kw={"placeholder": "1234"})

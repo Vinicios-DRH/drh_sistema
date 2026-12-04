@@ -69,6 +69,56 @@ CAMPOS_BG = [
 CAMPOS_BG_SEMPRE_HISTORICO = {"boletim_geral", "doe"}
 
 
+# Opção em branco dos <select> opcionais: grava NULL no banco.
+OPCAO_VAZIA = [("", "-- Selecione --")]
+
+# ---------------------------------------------------------------------------
+# Campos exclusivos de MILITAR
+# ---------------------------------------------------------------------------
+# Um servidor CIVIL (servidor_publico.tipo_servidor_id = 2) aparece no SIGDP
+# pelo mesmo model `Militar`, mas não tem linha na tabela `militar` do SIGA.
+# Os campos abaixo não fazem sentido para civil: a tela não os mostra e o
+# salvamento grava NULL (se o civil tiver uma linha em `militar` com lixo de
+# antes, ela é limpa; se não tiver, nada é escrito nessa tabela).
+
+# Colunas da tabela `militar` do SIGA.
+CAMPOS_TABELA_MILITAR = (
+    "nome_guerra", "posto_grad_id", "quadro_id", "especialidade_id", "localidade_id",
+)
+
+# Colunas de `sigdp_militar` que só existem para militar.
+CAMPOS_SIGDP_SO_MILITAR = (
+    "antiguidade", "punicao_id", "comportamento_id", "idade_reserva_grad",
+    "alteracao_nome_guerra",
+    # cursos de formação/carreira militar
+    "cfsd", "cfc", "cfs", "cas", "choa", "cfo", "cbo", "cao", "csbm",
+    # datas de promoção
+    "soldado_tres", "soldado_dois", "soldado_um", "cabo", "terceiro_sgt",
+    "segundo_sgt", "primeiro_sgt", "subtenente", "segundo_tenente",
+    "primeiro_tenente", "cap", "maj", "tc", "cel",
+)
+
+CAMPOS_EXCLUSIVOS_MILITAR = CAMPOS_TABELA_MILITAR + CAMPOS_SIGDP_SO_MILITAR
+
+# Publicações de BG (PublicacaoBg) que só existem para militar.
+CAMPOS_BG_SO_MILITAR = {
+    "cfsd", "cfc", "cfs", "cas", "choa", "cfo", "cbo", "cao", "csbm",
+    "soldado_tres", "soldado_dois", "soldado_um", "cabo", "terceiro_sgt",
+    "segundo_sgt", "primeiro_sgt", "subtenente",
+    "publicidade_segundo_tenente", "publicidade_primeiro_tenente",
+    "pub_cap", "pub_maj", "pub_tc", "pub_cel", "pub_alteracao",
+}
+
+
+def limpar_campos_exclusivos_militar(militar):
+    """Zera (NULL) os campos que só existem para militar. Usado ao salvar um
+    servidor CIVIL, para que o formulário nunca grave posto, quadro,
+    especialidade etc. nele."""
+    for campo in CAMPOS_EXCLUSIVOS_MILITAR:
+        if getattr(militar, campo, None) is not None:
+            setattr(militar, campo, None)
+
+
 # ---------------------------------------------------------------------------
 # Tempo de serviço
 # ---------------------------------------------------------------------------
@@ -127,13 +177,13 @@ def montar_choices_form_militar(form_militar):
     Precisa rodar tanto no GET quanto no POST: no POST é o que permite o
     WTForms validar os valores enviados.
     """
-    form_militar.funcao_gratificada_id.choices = [
+    form_militar.funcao_gratificada_id.choices = OPCAO_VAZIA + [
         (fg.id, fg.gratificacao) for fg in FuncaoGratificada.query.all()]
-    form_militar.posto_grad_id.choices = [
+    form_militar.posto_grad_id.choices = OPCAO_VAZIA + [
         (posto.id, posto.sigla) for posto in PostoGrad.query.all()]
-    form_militar.quadro_id.choices = [
+    form_militar.quadro_id.choices = OPCAO_VAZIA + [
         (quadro.id, quadro.quadro) for quadro in Quadro.query.all()]
-    form_militar.localidade_id.choices = [
+    form_militar.localidade_id.choices = OPCAO_VAZIA + [
         (loc.id, loc.sigla) for loc in Localidade.query.all()]
 
     form_militar.obm_ids_1.choices = [
@@ -150,9 +200,9 @@ def montar_choices_form_militar(form_militar):
     form_militar.modalidade_id.choices = [
         ("", "-- Selecione --")] + [(m.id, m.descricao) for m in modalidades]
 
-    form_militar.estado_civil.choices = [
+    form_militar.estado_civil.choices = OPCAO_VAZIA + [
         (estado.id, estado.estado) for estado in EstadoCivil.query.all()]
-    form_militar.especialidade_id.choices = [
+    form_militar.especialidade_id.choices = OPCAO_VAZIA + [
         (esp.id, esp.ocupacao) for esp in Especialidade.query.all()]
     form_militar.destino_id.choices = [
         ("", "-- Selecione uma opção --")] + [(dest.id, dest.local) for dest in Destino.query.all()]
@@ -161,7 +211,7 @@ def montar_choices_form_militar(form_militar):
     form_militar.motivo_id.choices = [
         ("", "-- Selecione --")] + [(m.id, m.descricao) for m in motivos]
 
-    form_militar.punicao_id.choices = [
+    form_militar.punicao_id.choices = OPCAO_VAZIA + [
         (punicao.id, punicao.sancao) for punicao in Punicao.query.all()]
     form_militar.comportamento_id.choices = [("", "-- Selecione uma opção --")] + [
         (comp.id, comp.conduta) for comp in Comportamento.query.all()]
@@ -598,8 +648,15 @@ def _salvar_publicacoes_bg(militar, form_militar):
     passa a mostrar essa linha nova), mas no banco o texto antigo nunca é
     tocado."""
 
+    eh_civil = bool(getattr(militar, "eh_civil", False))
+
     for campo in CAMPOS_BG:
         if campo == "situacao_militar_2":
+            continue
+
+        # Civil não tem curso de formação nem promoção: não grava (nem
+        # apaga) publicações desses campos.
+        if eh_civil and campo in CAMPOS_BG_SO_MILITAR:
             continue
 
         if not hasattr(form_militar, campo):
@@ -675,6 +732,9 @@ def salvar_dados_militar(militar, form_militar):
     _salvar_conjuge(militar)
     _salvar_obm_funcao(militar, form_militar)
     _salvar_publicacoes_bg(militar, form_militar)
+
+    if getattr(militar, "eh_civil", False):
+        limpar_campos_exclusivos_militar(militar)
 
     sincronizar_blocos_funcionais(militar, form_militar)
 
