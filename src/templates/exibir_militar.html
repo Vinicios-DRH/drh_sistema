@@ -21,6 +21,10 @@ MACROS
 
 
 {% block body %}
+{# Servidor CIVIL: os campos exclusivos de militar (posto, quadro, especialidade,
+antiguidade, cursos de formação, promoções...) não aparecem e o servidor
+ignora/limpa esses campos ao salvar (ver limpar_campos_exclusivos_militar). #}
+{% set eh_civil = militar.eh_civil %}
 <main class="mp-page">
   <div class="container-fluid px-2 px-md-3 mp-container">
 
@@ -77,7 +81,7 @@ MACROS
             </div>
 
             <div id="s_posto" class="mp-summary-rank">
-              {{ militar.posto_grad.sigla if militar.posto_grad else '—' }}
+              {% if eh_civil %}Civil{% else %}{{ militar.posto_grad.sigla if militar.posto_grad else '—' }}{% endif %}
             </div>
 
             <div class="mp-summary-code">
@@ -159,6 +163,17 @@ MACROS
       </div>
       {% endif %}
 
+      {% if eh_civil %}
+      <div class="mp-readonly-banner">
+        <i class="bi bi-person-badge"></i>
+        <span>
+          Servidor <strong>civil</strong>: os campos exclusivos de militar (nome de guerra, posto/graduação,
+          quadro, especialidade, localidade, antiguidade, punição, comportamento, cursos de formação
+          militar e promoções) ficam ocultos e não são gravados.
+        </span>
+      </div>
+      {% endif %}
+
       <form id="formMilitar" method="POST" enctype="multipart/form-data">
         {{ form_militar.csrf_token }}
 
@@ -221,7 +236,9 @@ MACROS
               <div class="mp-section-body">
                 <div class="row g-3">
                   {{ render_field(form_militar.nome_completo, 'col-md-6', '', 'Nome completo') }}
+                  {% if not eh_civil %}
                   {{ render_field(form_militar.nome_guerra, 'col-md-4', '', 'Nome de guerra') }}
+                  {% endif %}
                   {{ render_select(form_militar.estado_civil, 'col-md-2') }}
 
                   {{ render_field(form_militar.nome_pai, 'col-md-6') }}
@@ -390,8 +407,10 @@ MACROS
                   {{ render_field(form_militar.completa_25_inclusao, 'col-md-3') }}
                   {{ render_field(form_militar.completa_30_inclusao, 'col-md-3') }}
 
+                  {% if not eh_civil %}
                   {{ render_select(form_militar.punicao_id, 'col-md-3') }}
                   {{ render_select(form_militar.comportamento_id, 'col-md-3') }}
+                  {% endif %}
 
                   <div class="col-md-3">
                     {{ form_militar.efetivo_servico.label(class="mp-field-label") }}
@@ -414,7 +433,9 @@ MACROS
                   {{ render_readonly_field(form_militar.completa_25_anos_sv, 'col-md-3') }}
                   {{ render_readonly_field(form_militar.completa_30_anos_sv, 'col-md-3') }}
                   {{ render_readonly_field(form_militar.anos, 'col-md-3') }}
+                  {% if not eh_civil %}
                   {{ render_readonly_field(form_militar.idade_reserva_grad, 'col-md-3') }}
+                  {% endif %}
                   {{ render_readonly_field(form_militar.meses, 'col-md-3') }}
                   {{ render_readonly_field(form_militar.dias, 'col-md-3') }}
                   {{ render_readonly_field(form_militar.total_dias, 'col-md-3') }}
@@ -457,8 +478,10 @@ MACROS
                 </div>
 
                 <div class="row g-3">
+                  {% if not eh_civil %}
                   {{ render_select(form_militar.posto_grad_id, 'col-md-4') }}
                   {{ render_select(form_militar.quadro_id, 'col-md-4') }}
+                  {% endif %}
                   {{ render_select(form_militar.transferencia, 'col-md-4') }}
                 </div>
               </div>
@@ -482,11 +505,15 @@ MACROS
 
               <div class="mp-section-body">
                 <div class="row g-3">
+                  {% if not eh_civil %}
                   {{ render_select(form_militar.especialidade_id, 'col-md-4') }}
                   {{ render_field(form_militar.antiguidade, 'col-md-4') }}
+                  {% endif %}
                   {{ render_select(form_militar.sexo, 'col-md-4') }}
                   {{ render_select(form_militar.raca, 'col-md-4') }}
+                  {% if not eh_civil %}
                   {{ render_select(form_militar.localidade_id, 'col-md-4') }}
+                  {% endif %}
                   {{ render_select(form_militar.funcao_gratificada_id, 'col-md-4') }}
                 </div>
               </div>
@@ -874,6 +901,7 @@ MACROS
               </div>
             </section>
 
+            {% if not eh_civil %}
             <section class="mp-section">
               <div class="mp-section-header">
                 <div class="mp-section-title-area">
@@ -921,6 +949,7 @@ MACROS
                 </div>
               </div>
             </section>
+            {% endif %}
           </div>
 
           {# ==================================================================
@@ -1049,6 +1078,7 @@ MACROS
                   {{ render_field(form_militar.mestrado, 'col-md-3') }}
                   {{ render_field(form_militar.doutorado, 'col-md-3') }}
 
+                  {% if not eh_civil %}
                   {{ render_field(form_militar.cfsd, 'col-md-3') }}
                   {{ render_field(form_militar.cfc, 'col-md-3') }}
                   {{ render_field(form_militar.cfs, 'col-md-3') }}
@@ -1060,6 +1090,7 @@ MACROS
                   {{ render_field(form_militar.cao, 'col-md-3') }}
 
                   {{ render_field(form_militar.csbm, 'col-md-3') }}
+                  {% endif %}
                   {{ render_field(form_militar.cursos_civis, 'col-md-3') }}
                 </div>
               </div>
@@ -1395,6 +1426,7 @@ MACROS
               </div>
             </section>
 
+            {% if not eh_civil %}
             <section class="mp-section">
               <div class="mp-section-header">
                 <div class="mp-section-title-area">
@@ -1418,6 +1450,7 @@ MACROS
                 </div>
               </div>
             </section>
+            {% endif %}
 
             {% if can_edit %}
             <section class="mp-section">
