@@ -355,6 +355,12 @@
                 <span>Gestão de OBMs</span>
             </a>
 
+            <a class="sb-link {% if request.endpoint and request.endpoint.startswith('admin_obms') %}active{% endif %}"
+                href="{{ url_for('admin_obms.index') }}">
+                <span class="sb-icon"><i class="fas fa-building"></i></span>
+                <span>OBMs</span>
+            </a>
+
             <div class="sb-section">Atalhos</div>
 
             <a class="sb-link" href="{{ url_for('usuarios') }}">
