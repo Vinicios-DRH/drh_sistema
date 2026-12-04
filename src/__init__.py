@@ -244,6 +244,7 @@ from src.routes.dependentes import bp_dep
 from src.routes.route_ferias import bp_ferias
 from src.routes.admin_permissoes import bp_admin_permissoes
 from src.routes.admin_obm_gestao import bp_admin_obm_gestao
+from src.routes.admin_obms import bp_admin_obms
 from src.routes.api_taf import bp_api_taf
 from src.routes.taf import taf_admin_bp
 from src.routes.historico import bp_historico
@@ -273,6 +274,7 @@ app.register_blueprint(bp_paf_auto)
 app.register_blueprint(bp_dep)
 app.register_blueprint(bp_admin_permissoes)
 app.register_blueprint(bp_admin_obm_gestao)
+app.register_blueprint(bp_admin_obms)
 
 # Torna o supabase acessível de fora
 app.supabase = supabase

@@ -142,6 +142,7 @@ PERMISSOES_CATALOGO = [
     {"codigo": "NAV_ADMIN", "nome": "Menu: Administração (grupo)"},
     {"codigo": "NAV_ADMIN_PERMISSOES", "nome": "Menu: Administração > Permissões"},
     {"codigo": "NAV_ADMIN_OBM_GESTAO", "nome": "Menu: Administração > OBM Gestão"},
+    {"codigo": "NAV_ADMIN_OBMS", "nome": "Menu: Administração > OBMs (listar/adicionar)"},
     {"codigo": "SYS_SUPER", "nome": "Sistema: Acesso tipo SUPER (override)"},
     {"codigo": "NAV_ADMIN_AUDITORIA",
         "nome": "Menu: Administração > Auditoria de Exportações"},

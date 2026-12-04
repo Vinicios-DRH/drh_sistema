@@ -1196,3 +1196,14 @@ class FormLicencas(FlaskForm):
     observacao = TextAreaField("Observações", validators=[Optional()])
 
     botao_submit = SubmitField("Registrar")
+
+
+class FormObm(FlaskForm):
+    """Cadastro de OBM. A tabela `obm` é a do SIGA (fonte única): sigla e
+    nome são únicos lá, e a checagem de repetidos fica na rota."""
+    sigla = StringField("Sigla", validators=[
+        DataRequired(message="Informe a sigla."), Length(max=100)])
+    nome = StringField("Nome da OBM", validators=[Optional(), Length(max=100)])
+    cidade = StringField("Cidade", validators=[Optional(), Length(max=100)])
+    endereco = StringField("Endereço", validators=[Optional(), Length(max=200)])
+    botao_submit = SubmitField("Adicionar OBM")

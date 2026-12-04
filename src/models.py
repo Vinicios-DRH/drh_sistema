@@ -52,6 +52,8 @@ class Obm(database.Model):
     nomeObm = database.Column(
         "nomeObm", database.String(100), nullable=False,
         default=lambda ctx: ctx.get_current_parameters().get("sigla"))
+    cidade = database.Column(database.String(100))
+    endereco = database.Column(database.String(200))
     militares_obms = database.relationship(
         'MilitarObmFuncao', back_populates='obm', lazy=True)
 
