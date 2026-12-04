@@ -150,6 +150,52 @@
     </div>
   </div>
 
+  {% if super_user %}
+  <!-- Super usuário: lançar as datas em nome de outro militar -->
+  <div class="usuf-card p-3 p-md-4 mb-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <div>
+        <div class="text-uppercase small fw-bold text-secondary"><i class="bi bi-person-gear me-1"></i>Super usuário: lançar datas por outro militar</div>
+        <div class="small text-secondary">Busque o militar pelo nome ou matrícula. As datas seguem as mesmas regras e vão para a chefia dele validar.</div>
+      </div>
+      <div class="d-flex gap-2">
+        {% if em_nome_de_outro %}
+        <a href="{{ url_for('paf.usufruto', ano=ano) }}" class="btn btn-sm btn-outline-secondary">Voltar às minhas datas</a>
+        {% endif %}
+        <a href="{{ url_for('painel_usufruto', ano=ano) }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-speedometer2 me-1"></i>Painel do usufruto</a>
+      </div>
+    </div>
+    <form method="get" action="{{ url_for('paf.usufruto') }}" class="d-flex gap-2 mt-2">
+      <input type="hidden" name="ano" value="{{ ano }}">
+      <input type="search" name="busca" value="{{ busca }}" minlength="3" class="form-control form-control-sm"
+             placeholder="Nome ou matrícula (mínimo 3 letras)" style="max-width: 380px">
+      <button class="btn btn-sm btn-primary"><i class="bi bi-search"></i> Buscar</button>
+    </form>
+    {% if busca %}
+    <div class="list-group mt-2" style="max-height: 280px; overflow:auto">
+      {% for m in resultados_busca %}
+      <a class="list-group-item list-group-item-action small d-flex justify-content-between"
+         href="{{ url_for('paf.usufruto', ano=ano, militar_id=m.id) }}">
+        <span><b>{{ m.posto_grad.sigla if m.posto_grad else '' }}</b> {{ m.nome_completo }}</span>
+        <span class="text-muted">{{ m.matricula or '' }}</span>
+      </a>
+      {% else %}
+      <div class="small text-muted mt-1">Nenhum militar ativo encontrado para "{{ busca }}".</div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if em_nome_de_outro %}
+  <div class="alert alert-primary rounded-4 shadow-sm mb-3">
+    <i class="bi bi-person-badge me-1"></i>
+    Você está lançando as datas <strong>em nome de {{ militar.posto_grad.sigla if militar.posto_grad else '' }} {{ militar.nome_completo }}</strong>
+    ({{ direito_dias }} dias). Ao enviar, o pedido fica <strong>aguardando a chefia</strong> do militar.
+  </div>
+  {% endif %}
+
+  {% if militar %}
   <!-- Alerta de Status quando já existe solicitação -->
   {% if plano %}
 {% if plano.alterado_pela_chefia %}
@@ -232,7 +278,7 @@
       </div>
 
       <!-- Card 2: Formulário de Escolha das Datas de Usufruto -->
-      <form class="usuf-card p-3 p-md-4" method="POST" action="{{ url_for('paf.usufruto', ano=ano) }}" id="formUsufruto">
+      <form class="usuf-card p-3 p-md-4" method="POST" action="{{ url_for('paf.usufruto', ano=ano, militar_id=militar.id if em_nome_de_outro else None) }}" id="formUsufruto">
         <input type="hidden" name="ano" value="{{ ano }}">
         <input type="hidden" name="modalidade" id="inputModalidade" value="{{ modalidade_atual }}">
 
@@ -242,7 +288,7 @@
           <div class="alert alert-info mt-2 mb-0 small">
             <i class="bi bi-radiation me-1"></i>
             <strong>Regra de 40 dias (Raio-X):</strong> Suas férias são obrigatoriamente divididas em
-            <strong>2 períodos de 20 dias (20 + 20)</strong>, com intervalo mínimo de <strong>6 meses</strong> entre o início do 1º e do 2º período, ambos concluídos até 31/12/{{ ano }}.
+            <strong>2 períodos de 20 dias (20 + 20)</strong>, <strong>um em cada semestre</strong>: o 1º começa entre <strong>janeiro e junho</strong> e o 2º entre <strong>julho e dezembro</strong>, ambos concluídos até 31/12/{{ ano }}. Vale o mês, não 180 dias corridos (ex.: 28/06 e 12/12, ou 11/02 e 05/07).
           </div>
           {% else %}
           <p class="small text-secondary mb-2">
@@ -441,7 +487,7 @@
         <ul class="small text-secondary ps-3 mb-3" style="line-height: 1.6;">
           <li>Todas as férias devem iniciar a partir de <strong>01/01/{{ ano }}</strong> e terminar no máximo até <strong>31/12/{{ ano }}</strong> (não é permitido ultrapassar 31 de dezembro).</li>
           {% if direito_dias == 40 %}
-          <li><strong>Militares com 40 dias (Raio-X):</strong> obrigatoriamente <strong>2 períodos de 20 dias (20 + 20)</strong>, com intervalo mínimo de <strong>6 meses</strong> entre o 1º e o 2º período.</li>
+          <li><strong>Militares com 40 dias (Raio-X):</strong> obrigatoriamente <strong>2 períodos de 20 dias (20 + 20)</strong>, um em cada semestre: o 1º começa de janeiro a junho e o 2º de julho a dezembro (conta o mês, não 180 dias corridos).</li>
           {% else %}
           <li><strong>Opções de parcelamento (30 dias):</strong> <code>30 dias</code>, <code>15 + 15</code>, <code>10 + 20</code>, <code>20 + 10</code> ou <code>10 + 10 + 10</code>.</li>
           {% endif %}
@@ -464,8 +510,10 @@
     </div>
   </div>
 
+{% endif %}
 </div>
 
+{% if militar %}
 <script>
   const ANO_PAF = {{ ano }};
   const DIREITO_DIAS = {{ direito_dias }};
@@ -488,17 +536,6 @@
     if (!iso || !days) return '';
     const d = new Date(iso + 'T00:00:00');
     d.setDate(d.getDate() + Number(days) - 1);
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  }
-
-  function addMonthsISO(iso, months) {
-    if (!iso) return '';
-    const d = new Date(iso + 'T00:00:00');
-    const diaOriginal = d.getDate();
-    d.setMonth(d.getMonth() + months);
-    while (d.getDate() < diaOriginal) {
-      d.setDate(d.getDate() - 1);
-    }
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   }
 
@@ -640,11 +677,17 @@
         dados[1].erroLocal = 'O 2º período não pode começar antes ou no mesmo dia do 1º período.';
       } else if (dados[1].ini <= dados[0].fim) {
         dados[1].erroLocal = `O 2º período (${fmtBR(dados[1].ini)}) deve começar após o término do 1º período (${fmtBR(dados[0].fim)}).`;
-      } else if (DIREITO_DIAS === 40) {
-        const min6m = addMonthsISO(dados[0].ini, 6);
-        if (dados[1].ini < min6m) {
-          dados[1].erroLocal = `Para 40 dias (20+20), é obrigatório intervalo de 6 meses: o 2º período deve começar a partir de ${fmtBR(min6m)}.`;
-        }
+      }
+    }
+
+    // 40 dias (20+20): um período em cada semestre, pelo mês de início
+    if (DIREITO_DIAS === 40) {
+      const mesIni = (iso) => iso ? parseInt(iso.split('-')[1], 10) : 0;
+      if (dados[0] && dados[0].ini && !dados[0].erroLocal && mesIni(dados[0].ini) > 6) {
+        dados[0].erroLocal = 'Para 40 dias (20+20), o 1º período deve começar no 1º semestre (entre janeiro e junho).';
+      }
+      if (dados[1] && dados[1].ini && !dados[1].erroLocal && mesIni(dados[1].ini) <= 6) {
+        dados[1].erroLocal = 'Para 40 dias (20+20), o 2º período deve começar no 2º semestre (entre julho e dezembro).';
       }
     }
 
@@ -712,4 +755,5 @@
     selecionarModalidade('{{ modalidade_atual }}');
   });
 </script>
+{% endif %}
 {% endblock %}

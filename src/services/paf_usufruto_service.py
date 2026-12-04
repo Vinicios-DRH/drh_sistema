@@ -4,7 +4,8 @@ Responsável por:
 1. Garantir as colunas de auditoria/indeferimento em `paf_ferias_plano`.
 2. Validar rigorosamente as regras de negócio de usufruto para o ano seguinte:
    - Militares de 30 dias: combinações 30, 15-15, 10-20, 20-10 ou 10-10-10.
-   - Militares de 40 dias (raio-X): obrigatoriamente 20-20 com intervalo de 6 meses.
+   - Militares de 40 dias (raio-X): obrigatoriamente 20-20, um período em cada semestre
+     (1º começa de jan a jun, 2º de jul a dez; conta os meses, não 180 dias corridos).
    - Datas estritamente entre 01/01/<ano> e 31/12/<ano> (sem ultrapassar 31/12).
    - Ordem cronológica estrita entre os períodos:
      1º período < 2º período < 3º período (sem sobreposição e sem inversão).
@@ -17,7 +18,6 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
-from dateutil.relativedelta import relativedelta
 from sqlalchemy import and_, case, func, inspect, or_, text
 
 from src import database
@@ -37,6 +37,7 @@ from src.models import (
 from src.services.paf_service import (
     MILITARES_40_DIAS_IDS,
     calcular_direito_dias_ferias,
+    erro_semestres_40_dias,
     pode_homologar_paf,
 )
 
@@ -287,16 +288,11 @@ def validar_periodos_usufruto(*, direito: int, ano: int, modalidade: str, period
                 f"({p2['fim'].strftime('%d/%m/%Y')})."
             )
 
-    # Regra específica de 40 dias: 2 períodos de 20 dias com espaço de 6 meses
+    # Regra específica de 40 dias: 20 + 20, um período em cada semestre (pelos meses)
     if direito == 40:
-        p1, p2 = periodos_validados[0], periodos_validados[1]
-        min_inicio_p2 = p1["inicio"] + relativedelta(months=6)
-        if p2["inicio"] < min_inicio_p2:
-            raise ValueError(
-                f"Para militares com direito a 40 dias de férias (20 + 20 dias), é obrigatório "
-                f"respeitar o intervalo de 6 meses entre os períodos (o 2º período deve iniciar a partir de "
-                f"{min_inicio_p2.strftime('%d/%m/%Y')})."
-            )
+        erro = erro_semestres_40_dias(periodos_validados[0]["inicio"], periodos_validados[1]["inicio"])
+        if erro:
+            raise ValueError(erro)
     return modalidade, periodos_validados
 
 
@@ -308,15 +304,24 @@ def validar_e_salvar_plano_usufruto(
     modalidade: str,
     periodos_input: list[dict],
     observacao_militar: str | None = None,
+    lancado_por_super: bool = False,
 ) -> PafFeriasPlano:
     """Valida todas as regras de fracionamento, limites do ano e ordem
-    cronológica estrita e cria/atualiza o registro em `PafFeriasPlano`."""
+    cronológica estrita e cria/atualiza o registro em `PafFeriasPlano`.
+
+    `lancado_por_super`: o super usuário lança as datas em nome do militar
+    (quando alguém pede ajuda). Valem as mesmas regras de datas, mas ele pode
+    lançar mesmo depois da decisão da chefia; o pedido volta para a chefia
+    validar. Só não mexe no que a DP já homologou (isso é no SIGA)."""
     garantir_colunas_paf_ferias_plano()
 
     direito = calcular_direito_dias_ferias(militar)
     _, plano_existente = obter_paf_e_plano_do_militar(militar.id, ano)
 
-    if plano_existente and not militar_pode_editar_plano(plano_existente):
+    if lancado_por_super:
+        if plano_existente and (plano_existente.status or "").strip().lower() == "validado":
+            raise ValueError("Essas férias já foram homologadas pela DP. A alteração agora é feita no SIGA.")
+    elif plano_existente and not militar_pode_editar_plano(plano_existente):
         raise ValueError(
             "Sua solicitação já foi decidida pela chefia. Se precisar mudar o período, fale com o seu chefe: "
             "é ele quem indica a nova data no sistema."
@@ -469,7 +474,7 @@ def _resumo_periodos(plano: PafFeriasPlano) -> str:
 def _alterar_periodos_pela_chefia(plano, chefe_user, motivo, modalidade, periodos_input) -> None:
     """A chefia (cmt/chefe/diretor) muda os períodos pedidos pelo militar para
     garantir a continuidade do serviço da OBM. Valem as mesmas regras do militar
-    (dias, ordem, 6 meses nos 40 dias, dentro do ano). A alteração já fica
+    (dias, ordem, um período por semestre nos 40 dias, dentro do ano). A alteração já fica
     aprovada, com o motivo e as datas originais guardados para o militar ver."""
     motivo_limpo = (motivo or "").strip()
     if not motivo_limpo:

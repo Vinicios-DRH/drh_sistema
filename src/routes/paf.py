@@ -5,6 +5,7 @@ from flask import Blueprint, render_template, request, redirect, send_file, url_
 from flask_login import login_required, current_user
 from sqlalchemy import case, exists, func, and_, literal, or_, select, text, literal_column
 from src import database
+from src.authz import is_super
 from src.formatar_cpf import get_militar_por_user
 from src.services.paf_service import (
     MILITARES_40_DIAS_IDS,
@@ -448,34 +449,88 @@ def minhas():
     )
 
 
+def _buscar_militares_para_lancar(termo: str, limite: int = 25) -> list[Militar]:
+    """Busca para o super usuário escolher em nome de quem vai lançar as datas."""
+    termo = (termo or "").strip()
+    if len(termo) < 3:
+        return []
+    filtro = [Militar.nome_completo.ilike(f"%{termo}%")]
+    so_digitos = "".join(ch for ch in termo if ch.isdigit())
+    if so_digitos:
+        filtro.append(Militar.matricula.ilike(f"%{so_digitos}%"))
+    return (
+        Militar.query.filter(or_(*filtro), Militar.inativo.isnot(True))
+        .order_by(Militar.nome_completo.asc())
+        .limit(limite)
+        .all()
+    )
+
+
 @bp_paf.route("/usufruto", methods=["GET", "POST"])
 @login_required
 def usufruto():
     """Solicitação e atualização das datas de usufruto das férias do PAF
-    (30 dias parceláveis em até 3 períodos ou 40 dias em 20+20 com 6 meses)."""
-    militar = get_militar_por_user(current_user)
+    (30 dias parceláveis em até 3 períodos ou 40 dias em 20+20, um por semestre).
+
+    O super usuário também lança as datas EM NOME de outro militar
+    (`?militar_id=`), quando alguém pede ajuda; `?busca=` procura o militar."""
+    ano = request.values.get("ano", type=int) or _ano_atual_manaus()
+    super_user = is_super()
+    militar_alvo_id = request.values.get("militar_id", type=int) if super_user else None
+    busca = (request.args.get("busca") or "").strip() if super_user else ""
+    resultados_busca = _buscar_militares_para_lancar(busca) if busca else []
+
+    meu_militar = get_militar_por_user(current_user)
+    em_nome_de_outro = False
+    if militar_alvo_id:
+        militar = database.session.get(Militar, militar_alvo_id)
+        if not militar:
+            flash("Militar não encontrado.", "danger")
+            return redirect(url_for("paf.usufruto", ano=ano))
+        em_nome_de_outro = not meu_militar or meu_militar.id != militar.id
+    else:
+        militar = meu_militar
+
     if not militar:
+        if super_user:
+            # super usuário sem ficha de militar: só a busca para lançar por outros
+            return render_template(
+                "paf/paf_usufruto.html", militar=None, ano=ano, novo_paf=None, plano=None,
+                direito_dias=30, pode_editar=False, modalidade_atual="30", mes_pag_num=None,
+                mes_pag_nome="Não definido", meses_pt=MESES_PT, super_user=True,
+                em_nome_de_outro=False, busca=busca, resultados_busca=resultados_busca,
+            )
         flash("Não foi possível localizar seus dados de militar.", "danger")
         return redirect(url_for("home"))
 
     if militar.inativo:
+        if em_nome_de_outro:
+            flash("Esse militar está inativo: não há datas de usufruto do PAF para lançar.", "warning")
+            return redirect(url_for("paf.usufruto", ano=ano))
         flash("Militares inativos não realizam solicitação de usufruto do PAF.", "warning")
         return redirect(url_for("home"))
 
-    ano = request.values.get("ano", type=int) or _ano_atual_manaus()
     novo_paf, plano = obter_paf_e_plano_do_militar(militar.id, ano)
     direito_dias = calcular_direito_dias_ferias(militar)
-    pode_editar = militar_pode_editar_plano(plano)
+    if em_nome_de_outro:
+        pode_editar = not (plano and (plano.status or "").strip().lower() == "validado")
+    else:
+        pode_editar = militar_pode_editar_plano(plano)
     modalidade_atual = detectar_modalidade_plano(plano, direito_dias)
 
     if request.method == "POST":
+        destino_ok = (url_for("paf.usufruto", ano=ano, militar_id=militar.id) if em_nome_de_outro
+                      else url_for("paf.minhas", ano=ano))
         if not pode_editar:
-            flash(
-                "Sua solicitação já foi decidida pela chefia. Se precisar mudar o período, "
-                "fale com o seu chefe: é ele quem indica a nova data no sistema.",
-                "warning",
-            )
-            return redirect(url_for("paf.minhas", ano=ano))
+            if em_nome_de_outro:
+                flash("Essas férias já foram homologadas pela DP. A alteração agora é feita no SIGA.", "warning")
+            else:
+                flash(
+                    "Sua solicitação já foi decidida pela chefia. Se precisar mudar o período, "
+                    "fale com o seu chefe: é ele quem indica a nova data no sistema.",
+                    "warning",
+                )
+            return redirect(destino_ok)
 
         modalidade_form = (request.form.get("modalidade") or "").strip()
         observacao_militar = (request.form.get("observacao_militar") or "").strip()
@@ -502,12 +557,20 @@ def usufruto():
                 modalidade=modalidade_form,
                 periodos_input=periodos_input,
                 observacao_militar=observacao_militar,
+                lancado_por_super=em_nome_de_outro,
             )
-            flash(
-                f"Datas de usufruto do PAF {ano} enviadas com sucesso para validação da sua chefia!",
-                "success",
-            )
-            return redirect(url_for("paf.minhas", ano=ano))
+            if em_nome_de_outro:
+                flash(
+                    f"Datas de usufruto do PAF {ano} lançadas em nome de {militar.nome_completo}. "
+                    "Elas seguem para a validação da chefia do militar.",
+                    "success",
+                )
+            else:
+                flash(
+                    f"Datas de usufruto do PAF {ano} enviadas com sucesso para validação da sua chefia!",
+                    "success",
+                )
+            return redirect(destino_ok)
         except ValueError as e:
             database.session.rollback()
             flash(str(e), "danger")
@@ -531,6 +594,10 @@ def usufruto():
         mes_pag_num=mes_pag_num,
         mes_pag_nome=mes_pag_nome,
         meses_pt=MESES_PT,
+        super_user=super_user,
+        em_nome_de_outro=em_nome_de_outro,
+        busca=busca,
+        resultados_busca=resultados_busca,
     )
 
 
