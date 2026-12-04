@@ -9,9 +9,10 @@
   }
 
   .chef-wrap {
-    max-width: 1360px;
-    margin: 0 auto;
-    padding: 20px 14px 60px;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 20px clamp(14px, 2vw, 32px) 60px;
   }
 
   .chef-hero {
@@ -86,9 +87,114 @@
     margin: 2px 0;
   }
 
+  /* ---------- Modo escuro: painéis escuros com texto claro ---------- */
   html[data-theme="dark"] .chef-kpi-card,
   html[data-theme="dark"] .chef-panel {
-    color: #0f172a;
+    background: #122334;
+    color: #edf4fa;
+    border-color: #2a455c;
+    box-shadow: 0 12px 26px rgba(0, 0, 0, .32);
+  }
+
+  html[data-theme="dark"] .chef-kpi-lbl {
+    color: #a7b8c8;
+  }
+
+  html[data-theme="dark"] .chef-panel .text-dark,
+  html[data-theme="dark"] .chef-kpi-card .text-dark,
+  html[data-theme="dark"] .modal-content .text-dark:not(.badge) {
+    color: #edf4fa !important;
+  }
+
+  html[data-theme="dark"] .chef-panel .text-secondary {
+    color: #a7b8c8 !important;
+  }
+
+  html[data-theme="dark"] .chef-panel .text-primary {
+    color: #72c2f6 !important;
+  }
+
+  html[data-theme="dark"] .chef-panel .text-success {
+    color: #75dda1 !important;
+  }
+
+  html[data-theme="dark"] .chef-panel .text-warning {
+    color: #f3c46b !important;
+  }
+
+  html[data-theme="dark"] .chef-panel .text-danger {
+    color: #ffa2aa !important;
+  }
+
+  html[data-theme="dark"] .chef-panel .table {
+    --bs-table-color: #edf4fa;
+    --bs-table-bg: transparent;
+    --bs-table-border-color: #2a455c;
+    --bs-table-hover-color: #edf4fa;
+    --bs-table-hover-bg: rgba(255, 255, 255, .05);
+    color: #edf4fa;
+  }
+
+  html[data-theme="dark"] .chef-panel .table-light,
+  html[data-theme="dark"] .chef-panel .table-light th {
+    --bs-table-bg: #162f44;
+    --bs-table-color: #edf4fa;
+    background-color: #162f44;
+    color: #edf4fa;
+    border-color: #2a455c;
+  }
+
+  html[data-theme="dark"] .per-chip {
+    background: #17374f;
+    border-color: #2b5878;
+    color: #e2f2ff;
+  }
+
+  /* Badges com fundo transparente/claro e texto escuro */
+  html[data-theme="dark"] .chef-panel .badge.bg-secondary.bg-opacity-10 {
+    background-color: #1c3349 !important;
+    color: #dbe7f1 !important;
+    border-color: #2f4d66 !important;
+  }
+
+  html[data-theme="dark"] .chef-panel .badge.bg-primary.bg-opacity-10 {
+    background-color: #14324a !important;
+    color: #9ad8fb !important;
+    border-color: #4c96c9 !important;
+  }
+
+  html[data-theme="dark"] .chef-panel .badge.bg-dark {
+    background-color: #e2e8f0 !important;
+    color: #0f172a !important;
+  }
+
+  /* Botões de ação legíveis */
+  html[data-theme="dark"] .chef-panel .btn-outline-primary {
+    background-color: transparent;
+    color: #9ad8fb;
+    border-color: #4c96c9;
+  }
+
+  html[data-theme="dark"] .chef-panel .btn-outline-primary:hover {
+    background-color: #4c96c9;
+    color: #071d30;
+  }
+
+  html[data-theme="dark"] .chef-panel .btn-outline-danger {
+    background-color: transparent;
+    color: #ffa2aa;
+    border-color: #c2505c;
+  }
+
+  html[data-theme="dark"] .chef-panel .btn-outline-danger:hover {
+    background-color: #c2505c;
+    color: #fff;
+  }
+
+  html[data-theme="dark"] .chef-panel .btn-outline-secondary {
+    background-color: transparent;
+    color: #cbd5e1;
+    border-color: #4b6378;
   }
 </style>
 {% endblock %}
@@ -460,6 +566,12 @@
   document.addEventListener('DOMContentLoaded', function () {
     const ctx = document.getElementById('chartFeriasMes');
     if (!ctx) return;
+
+    const temaEscuro = document.documentElement.getAttribute('data-theme') === 'dark';
+    if (temaEscuro) {
+      Chart.defaults.color = '#c1d4e4';
+      Chart.defaults.borderColor = 'rgba(255, 255, 255, .10)';
+    }
 
     new Chart(ctx, {
       type: 'bar',
