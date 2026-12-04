@@ -171,12 +171,18 @@ def calcular_datas_servico(efetivo_servico):
 # Montagem do formulário (tela de exibir/editar militar)
 # ---------------------------------------------------------------------------
 
-def montar_choices_form_militar(form_militar):
+def montar_choices_form_militar(form_militar, eh_civil=False):
     """Popula todos os <select> (choices) do FormMilitar a partir do banco.
 
     Precisa rodar tanto no GET quanto no POST: no POST é o que permite o
     WTForms validar os valores enviados.
+
+    Com `eh_civil=True` a função "MILITAR" sai das opções de Função (um
+    servidor civil não pode ser lotado como militar).
     """
+    funcoes = Funcao.query.all()
+    if eh_civil:
+        funcoes = [f for f in funcoes if (f.ocupacao or "").strip().upper() != "MILITAR"]
     form_militar.funcao_gratificada_id.choices = OPCAO_VAZIA + [
         (fg.id, fg.gratificacao) for fg in FuncaoGratificada.query.all()]
     form_militar.posto_grad_id.choices = OPCAO_VAZIA + [
@@ -189,11 +195,11 @@ def montar_choices_form_militar(form_militar):
     form_militar.obm_ids_1.choices = [
         ("", "-- Selecione uma opção --")] + [(obm.id, obm.sigla) for obm in Obm.query.all()]
     form_militar.funcao_ids_1.choices = [("", "-- Selecione uma opção --")] + [
-        (funcao.id, funcao.ocupacao) for funcao in Funcao.query.all()]
+        (funcao.id, funcao.ocupacao) for funcao in funcoes]
     form_militar.obm_ids_2.choices = [
         ("", "-- Selecione uma opção --")] + [(obm.id, obm.sigla) for obm in Obm.query.all()]
     form_militar.funcao_ids_2.choices = [("", "-- Selecione uma opção --")] + [
-        (funcao.id, funcao.ocupacao) for funcao in Funcao.query.all()]
+        (funcao.id, funcao.ocupacao) for funcao in funcoes]
 
     modalidades = Modalidade.query.filter(Modalidade.descricao.in_(
         MODALIDADES_VALIDAS)).order_by(Modalidade.descricao.asc()).all()

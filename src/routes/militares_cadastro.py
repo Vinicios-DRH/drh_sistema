@@ -275,7 +275,7 @@ def exibir_militar(militar_id):
 
     # Os choices precisam ser montados tanto no GET quanto no POST: é o que
     # permite o WTForms validar os valores enviados no submit.
-    montar_choices_form_militar(form_militar)
+    montar_choices_form_militar(form_militar, eh_civil=militar.eh_civil)
 
     bg_sit2_val = ""
     if request.method == "GET":
