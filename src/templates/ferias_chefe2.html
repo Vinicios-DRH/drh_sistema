@@ -853,10 +853,14 @@
         let min2 = firstDayNextMonth();
         const vf1 = parseInputDate(f1?.value || '');
         if (vf1) {
-          // 40 dias: 2º período só mais de 6 meses após o fim do 1º (mesma regra do servidor)
-          const d = (forcar20x20 && ANO_ATUAL >= {{ ano_regra_40 | tojson }})
-            ? new Date(vf1.getFullYear(), vf1.getMonth() + 6, vf1.getDate() + 1)
-            : new Date(vf1.getFullYear(), vf1.getMonth(), vf1.getDate() + 1);
+          // 2º período começa depois do fim do 1º. Nos 40 dias (20+20), um período
+          // em cada semestre: o 2º só a partir de 1º de julho (mesma regra do servidor).
+          let d = new Date(vf1.getFullYear(), vf1.getMonth(), vf1.getDate() + 1);
+          if (forcar20x20 && ANO_ATUAL >= {{ ano_regra_40 | tojson }}) {
+            const vi1 = parseInputDate(i1?.value || '');
+            const julho = new Date((vi1 || vf1).getFullYear(), 6, 1);
+            if (julho > d) d = julho;
+          }
           if (d > min2) min2 = d;
         }
         if (i2) setMinMax(i2, min2, row);

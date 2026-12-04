@@ -213,10 +213,13 @@ def garantir_tabela_40_dias():
         database.session.rollback()
         raise
 
-# 40 dias = 20 + 20, obrigatoriamente, com o 2º período começando mais de
-# 6 meses depois do FIM do 1º e terminando até 31/12 do mesmo ano.
+# 40 dias = 20 + 20, obrigatoriamente: um período de 20 dias em cada semestre
+# do ano (Lei 1.234/1950: "20 dias consecutivos de férias por semestre").
+# Conta pelos MESES do calendário, não por 180 dias corridos: o 1º período
+# começa entre janeiro e junho e o 2º entre julho e dezembro, terminando até
+# 31/12 do mesmo ano. Ex.: 28/06 + 12/12 e 11/02 + 05/07 são válidos.
 DIAS_PERIODO_40 = 20
-INTERVALO_MESES_40 = 6
+ULTIMO_MES_1O_SEMESTRE = 6
 # Vale a partir do PAF 2027; férias de anos anteriores já lançadas ficam como estão.
 ANO_INICIO_REGRA_40 = 2027
 
@@ -735,9 +738,17 @@ class PeriodoFerias:
     fim: Optional[date]
 
 
-def inicio_minimo_2o_periodo_40(fim_1: date) -> date:
-    """2º período de quem tem 40 dias: mais de 6 meses depois do fim do 1º."""
-    return fim_1 + relativedelta(months=INTERVALO_MESES_40) + timedelta(days=1)
+def erro_semestres_40_dias(inicio_1: Optional[date], inicio_2: Optional[date]) -> Optional[str]:
+    """Regra dos 40 dias (20 + 20) pelos meses do calendário: o 1º período
+    começa no 1º semestre (jan a jun) e o 2º no 2º semestre (jul a dez).
+    Devolve a mensagem de erro, ou None quando está certo."""
+    if inicio_1 and inicio_1.month > ULTIMO_MES_1O_SEMESTRE:
+        return ("Militar com direito a 40 dias (20 + 20): o 1º período deve começar no 1º semestre "
+                f"(entre janeiro e junho). Foi informado {inicio_1.strftime('%d/%m/%Y')}.")
+    if inicio_2 and inicio_2.month <= ULTIMO_MES_1O_SEMESTRE:
+        return ("Militar com direito a 40 dias (20 + 20): o 2º período deve começar no 2º semestre "
+                f"(entre julho e dezembro). Foi informado {inicio_2.strftime('%d/%m/%Y')}.")
+    return None
 
 
 def _validar_regra_40_dias(periodos: list) -> None:
@@ -747,11 +758,12 @@ def _validar_regra_40_dias(periodos: list) -> None:
     if p1.qtd_dias != DIAS_PERIODO_40 or p2.qtd_dias != DIAS_PERIODO_40 or p3.qtd_dias:
         raise ValueError("Militar com direito a 40 dias (raio-x): as férias são obrigatoriamente "
                          "20 + 20 dias, sem 3º período.")
-    if p1.fim and p2.inicio and p2.inicio < inicio_minimo_2o_periodo_40(p1.fim):
-        raise ValueError(
-            "Militar com direito a 40 dias: o 2º período deve começar a partir de "
-            f"{inicio_minimo_2o_periodo_40(p1.fim).strftime('%d/%m/%Y')} "
-            "(mais de 6 meses após o fim do 1º).")
+    erro = erro_semestres_40_dias(p1.inicio, p2.inicio)
+    if erro:
+        raise ValueError(erro)
+    if p1.fim and p2.inicio and p2.inicio <= p1.fim:
+        raise ValueError("Militar com direito a 40 dias: o 2º período deve começar depois do fim do 1º "
+                         f"({p1.fim.strftime('%d/%m/%Y')}).")
     if p1.inicio and p2.fim and p2.fim > date(p1.inicio.year, 12, 31):
         raise ValueError("Militar com direito a 40 dias: o 2º período precisa terminar até "
                          f"31/12/{p1.inicio.year}.")

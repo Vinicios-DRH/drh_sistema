@@ -51,7 +51,7 @@
   <div class="pu-hero d-flex flex-wrap justify-content-between align-items-center gap-3">
     <div>
       <h3 class="fw-bold mb-1"><i class="bi bi-speedometer2 me-2"></i>Painel do PAF — datas de usufruto</h3>
-      <div class="small text-white-50">Situação de cada militar e civil do efetivo ativo nas datas de usufruto de {{ ano }}.</div>
+      <div class="small text-white-50">Situação de cada militar e civil do efetivo ativo nas datas de usufruto de {{ ano }}.{% if pode_lancar %} Use <b>Lançar</b> para preencher as datas por alguém que pediu ajuda.{% endif %}</div>
       <div class="pu-live mt-2">
         <span id="pu-dot" class="pu-dot"></span><span id="pu-estado">Carregando…</span>
       </div>
@@ -109,10 +109,11 @@
           <tr>
             <th>Posto/Grad.</th><th>Quadro</th><th>Nome completo</th><th>OBM</th>
             <th>Status</th><th>Telefone</th><th>Última mudança</th>
+            {% if pode_lancar %}<th></th>{% endif %}
           </tr>
         </thead>
         <tbody id="pu-corpo">
-          <tr><td colspan="7" class="text-center text-muted py-4">Carregando…</td></tr>
+          <tr><td colspan="{{ 8 if pode_lancar else 7 }}" class="text-center text-muted py-4">Carregando…</td></tr>
         </tbody>
       </table>
     </div>
@@ -126,6 +127,9 @@
   const URL_DADOS = {{ url_for('painel_usufruto_dados', ano=ano)|tojson }};
   const INTERVALO = {{ intervalo }} * 1000;
   const ROTULOS = {{ rotulos|tojson }};
+  const PODE_LANCAR = {{ pode_lancar|default(false)|tojson }};
+  const URL_LANCAR = {{ url_for('paf.usufruto', ano=ano)|tojson }};
+  const COLUNAS = PODE_LANCAR ? 8 : 7;
   const ORDEM_STATUS = ["aguardando_chefia", "deferido_chefia", "homologado_dp", "indeferido", "nao_preencheu"];
 
   let etag = null, dados = null, timer = null, falhas = 0, emAndamento = false;
@@ -175,10 +179,14 @@
                              : '<span class="text-muted">—</span>';
       linhas.push(`<tr><td class="fw-semibold">${esc(i.posto)}</td><td>${esc(i.quadro)}</td><td>${esc(i.nome)}</td>` +
         `<td>${esc(i.obm)}</td><td><span class="st c-${i.status}">${esc(ROTULOS[i.status])}</span></td>` +
-        `<td class="pu-tel">${tel}</td><td class="small text-muted">${esc(i.atualizado)}</td></tr>`);
+        `<td class="pu-tel">${tel}</td><td class="small text-muted">${esc(i.atualizado)}</td>` +
+        (PODE_LANCAR && i.status !== "homologado_dp"
+          ? `<td><a class="btn btn-sm btn-outline-primary py-0" href="${URL_LANCAR}&militar_id=${encodeURIComponent(i.id)}"` +
+            ` title="Lançar ou ajustar as datas em nome deste militar"><i class="bi bi-calendar-plus"></i> Lançar</a></td>`
+          : (PODE_LANCAR ? "<td></td>" : "")) + `</tr>`);
     }
     $("pu-corpo").innerHTML = linhas.length ? linhas.join("")
-      : '<tr><td colspan="7" class="text-center text-muted py-4">Ninguém nesse filtro.</td></tr>';
+      : `<tr><td colspan="${COLUNAS}" class="text-center text-muted py-4">Ninguém nesse filtro.</td></tr>`;
     $("pu-mostrando").textContent = `Mostrando ${n.toLocaleString("pt-BR")} de ${dados.itens.length.toLocaleString("pt-BR")}`;
     document.querySelectorAll(".pu-kpi").forEach((el) => el.classList.toggle("ativo", el.dataset.filtro === f));
   }

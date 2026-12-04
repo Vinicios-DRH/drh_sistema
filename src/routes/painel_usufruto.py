@@ -46,6 +46,7 @@ def painel_usufruto():
         "paf/painel_usufruto.html",
         ano=ano, anos=list(range(padrao + 1, padrao - 3, -1)),
         rotulos=ROTULOS, intervalo=INTERVALO_SEGUNDOS,
+        pode_lancar=is_super(),  # super usuário lança as datas em nome do militar
     )
 
 
