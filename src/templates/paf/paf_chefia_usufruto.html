@@ -168,6 +168,21 @@
     color: #0f172a !important;
   }
 
+  html[data-theme="dark"] .chef-paginacao {
+    --bs-pagination-bg: #0d1d2c;
+    --bs-pagination-color: #9ad8fb;
+    --bs-pagination-border-color: #2a455c;
+    --bs-pagination-hover-bg: #17374f;
+    --bs-pagination-hover-color: #e2f2ff;
+    --bs-pagination-hover-border-color: #2a455c;
+    --bs-pagination-disabled-bg: #0d1d2c;
+    --bs-pagination-disabled-color: #5b7185;
+    --bs-pagination-disabled-border-color: #2a455c;
+    --bs-pagination-active-bg: #2f7fbf;
+    --bs-pagination-active-border-color: #2f7fbf;
+    --bs-pagination-active-color: #fff;
+  }
+
   /* Botões de ação legíveis */
   html[data-theme="dark"] .chef-panel .btn-outline-primary {
     background-color: transparent;
@@ -317,6 +332,7 @@
   <div class="chef-panel p-3 p-md-4">
     <form method="GET" action="{{ url_for('paf.chefia_usufruto') }}" class="row g-2 align-items-end mb-3">
       <input type="hidden" name="ano" value="{{ ano }}">
+      <input type="hidden" name="por_pagina" value="{{ painel.paginacao.por_pagina }}">
 
       <div class="col-12 col-md-3">
         <label class="form-label small fw-bold text-secondary mb-1">OBM</label>
@@ -490,6 +506,53 @@
           {% endfor %}
         </tbody>
       </table>
+    </div>
+
+    {% set pg = painel.paginacao %}
+    {% macro url_pagina(n, pp) -%}
+      {{ url_for('paf.chefia_usufruto', ano=ano, obm_id=obm_id_filtro, status=status_filtro, q=busca or None, pagina=n, por_pagina=pp) }}
+    {%- endmacro %}
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3">
+      <div class="small text-secondary">
+        {% if pg.total %}
+          Mostrando <strong>{{ pg.inicio + 1 }}</strong>–<strong>{{ pg.fim }}</strong> de <strong>{{ pg.total }}</strong> militares
+        {% else %}
+          Nenhum militar
+        {% endif %}
+      </div>
+
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <div class="d-flex align-items-center gap-1 small text-secondary">
+          Por página:
+          {% for op in opcoes_por_pagina %}
+            <a href="{{ url_pagina(1, op) }}"
+               class="btn btn-sm {% if op == pg.por_pagina %}btn-primary{% else %}btn-outline-secondary{% endif %} py-0 px-2">{{ op }}</a>
+          {% endfor %}
+        </div>
+
+        {% if pg.total_paginas > 1 %}
+        <nav aria-label="Paginação da lista de militares">
+          <ul class="pagination pagination-sm mb-0 chef-paginacao">
+            <li class="page-item {% if not pg.tem_anterior %}disabled{% endif %}">
+              <a class="page-link" href="{{ url_pagina(pg.pagina - 1, pg.por_pagina) if pg.tem_anterior else '#' }}" aria-label="Anterior">&laquo;</a>
+            </li>
+            {% set janela = 2 %}
+            {% for n in range(1, pg.total_paginas + 1) %}
+              {% if n == 1 or n == pg.total_paginas or (n >= pg.pagina - janela and n <= pg.pagina + janela) %}
+                <li class="page-item {% if n == pg.pagina %}active{% endif %}">
+                  <a class="page-link" href="{{ url_pagina(n, pg.por_pagina) }}">{{ n }}</a>
+                </li>
+              {% elif n == pg.pagina - janela - 1 or n == pg.pagina + janela + 1 %}
+                <li class="page-item disabled"><span class="page-link">…</span></li>
+              {% endif %}
+            {% endfor %}
+            <li class="page-item {% if not pg.tem_proxima %}disabled{% endif %}">
+              <a class="page-link" href="{{ url_pagina(pg.pagina + 1, pg.por_pagina) if pg.tem_proxima else '#' }}" aria-label="Próxima">&raquo;</a>
+            </li>
+          </ul>
+        </nav>
+        {% endif %}
+      </div>
     </div>
   </div>
 

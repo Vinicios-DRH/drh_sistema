@@ -601,6 +601,9 @@ def usufruto():
     )
 
 
+OPCOES_POR_PAGINA_CHEFIA = (25, 50, 100)
+
+
 @bp_paf.route("/chefia-usufruto", methods=["GET"])
 @login_required
 def chefia_usufruto():
@@ -614,6 +617,10 @@ def chefia_usufruto():
     obm_id = request.args.get("obm_id", type=int)
     status_filtro = (request.args.get("status") or "todos").strip().lower()
     busca = (request.args.get("q") or "").strip()
+    pagina = request.args.get("pagina", type=int) or 1
+    por_pagina = request.args.get("por_pagina", type=int) or 25
+    if por_pagina not in OPCOES_POR_PAGINA_CHEFIA:
+        por_pagina = 25
 
     painel = consultar_painel_chefia_usufruto(
         user=current_user,
@@ -621,6 +628,8 @@ def chefia_usufruto():
         obm_id_filtro=obm_id,
         status_filtro=status_filtro,
         busca=busca,
+        pagina=pagina,
+        por_pagina=por_pagina,
     )
 
     return render_template(
@@ -631,6 +640,7 @@ def chefia_usufruto():
         busca=busca,
         painel=painel,
         meses_pt=MESES_PT,
+        opcoes_por_pagina=OPCOES_POR_PAGINA_CHEFIA,
     )
 
 

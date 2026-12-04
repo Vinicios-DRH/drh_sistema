@@ -560,6 +560,24 @@ def avaliar_plano_usufruto_chefia(
     return plano
 
 
+def _montar_paginacao(total: int, pagina: int, por_pagina: int) -> dict:
+    por_pagina = max(1, int(por_pagina or 25))
+    total_paginas = max(1, -(-total // por_pagina))
+    pagina = min(max(1, int(pagina or 1)), total_paginas)
+    inicio = (pagina - 1) * por_pagina
+    fim = min(inicio + por_pagina, total)
+    return {
+        "pagina": pagina,
+        "por_pagina": por_pagina,
+        "total": total,
+        "total_paginas": total_paginas,
+        "inicio": inicio,
+        "fim": fim,
+        "tem_anterior": pagina > 1,
+        "tem_proxima": pagina < total_paginas,
+    }
+
+
 def consultar_painel_chefia_usufruto(
     *,
     user: User,
@@ -567,9 +585,14 @@ def consultar_painel_chefia_usufruto(
     obm_id_filtro: int | None = None,
     status_filtro: str = "todos",
     busca: str = "",
+    pagina: int = 1,
+    por_pagina: int = 25,
 ) -> dict:
     """Retorna a lista de militares do efetivo da chefia, seus status de
-    solicitação de usufruto, KPIs e dados para os gráficos mensais de férias."""
+    solicitação de usufruto, KPIs e dados para os gráficos mensais de férias.
+
+    KPIs e gráfico consideram todo o efetivo; a lista de militares é paginada
+    (`pagina`/`por_pagina`) e só os itens da página atual são montados por completo."""
     garantir_colunas_paf_ferias_plano()
 
     obms_disponiveis = listar_obms_chefia_usufruto(user)
@@ -585,6 +608,7 @@ def consultar_painel_chefia_usufruto(
             "ano": ano,
             "obms_disponiveis": [],
             "itens": [],
+            "paginacao": _montar_paginacao(0, 1, por_pagina),
             "kpi": {"total_efetivo": 0, "pendentes": 0, "aprovados": 0, "indeferidos": 0, "nao_enviaram": 0},
             "grafico_meses": [
                 {"mes_num": m, "mes_nome": MESES_NOMES[m], "mes_curto": MESES_NOMES[m][:3],
@@ -725,11 +749,29 @@ def consultar_painel_chefia_usufruto(
             if termo_busca not in alvo:
                 continue
 
+        itens.append({"mid": mid, "cat_status": cat_status, "nome": m.nome_completo or ""})
+
+    # Ordena: Pendentes de aprovação primeiro, depois Aprovados, Indeferidos e Não Enviaram
+    ordem_status = {"pendente": 0, "aprovado": 1, "indeferido": 2, "nao_enviou": 3}
+    itens.sort(key=lambda x: (ordem_status.get(x["cat_status"], 9), x["nome"]))
+
+    paginacao = _montar_paginacao(len(itens), pagina, por_pagina)
+    itens_pagina = itens[paginacao["inicio"]:paginacao["fim"]]
+
+    # Monta os dados completos (cálculo de direito, modalidade etc.) só para a página atual
+    itens_completos = []
+    for leve in itens_pagina:
+        mid = leve["mid"]
+        info = militares_map[mid]
+        m = info["militar"]
+        np = novo_paf_por_mil.get(mid)
+        pl = plano_por_mil.get(mid)
+
         mes_pag_num = (np.mes_definido or np.opcao_1) if np else None
         mes_pag_nome = MESES_NOMES[mes_pag_num] if (mes_pag_num and 1 <= mes_pag_num <= 12) else "—"
         direito_militar = calcular_direito_dias_ferias(m)
 
-        itens.append(
+        itens_completos.append(
             {
                 "militar": m,
                 "pg_sigla": info["pg_sigla"],
@@ -739,14 +781,10 @@ def consultar_painel_chefia_usufruto(
                 "mes_pagamento_nome": mes_pag_nome,
                 "mes_pagamento_homologado": bool(np and np.mes_definido),
                 "plano": pl,
-                "cat_status": cat_status,
+                "cat_status": leve["cat_status"],
                 "modalidade": detectar_modalidade_plano(pl, direito_militar) if pl else "—",
             }
         )
-
-    # Ordena: Pendentes de aprovação primeiro, depois Aprovados, Indeferidos e Não Enviaram
-    ordem_status = {"pendente": 0, "aprovado": 1, "indeferido": 2, "nao_enviou": 3}
-    itens.sort(key=lambda x: (ordem_status.get(x["cat_status"], 9), x["militar"].nome_completo or ""))
 
     grafico_meses = []
     for m in range(1, 13):
@@ -767,7 +805,8 @@ def consultar_painel_chefia_usufruto(
     return {
         "ano": ano,
         "obms_disponiveis": obms_disponiveis,
-        "itens": itens,
+        "itens": itens_completos,
+        "paginacao": paginacao,
         "kpi": kpi,
         "grafico_meses": grafico_meses,
     }
