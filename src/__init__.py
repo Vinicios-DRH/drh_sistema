@@ -8,6 +8,17 @@ from sqlalchemy import event, text
 import time, logging
 from sqlalchemy.pool import Pool
 import threading
+import sys
+
+# No servidor (Windows, waitress como serviço) a saída padrão vai para arquivo
+# com a codificação do Windows (cp1252). Um print com emoji (✅, ⚠️...) dava
+# UnicodeEncodeError e a página respondia erro 500 (ex.: criar conta em
+# /registre-se). Força UTF-8 e, no pior caso, troca o caractere em vez de quebrar.
+for _fluxo in (sys.stdout, sys.stderr):
+    try:
+        _fluxo.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
 
 from supabase_utils import create_supabase_client
 

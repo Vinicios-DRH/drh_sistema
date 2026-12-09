@@ -28,14 +28,14 @@ def criar_senha(cpf):
     # checagem de fluxo e correspondência
     if not session.get('matricula_validada') or session.get('cpf_em_validacao') != cpf:
         flash("Valide sua identidade antes de criar a senha.", "warning")
-        return redirect(url_for('atualizacao_cadastral'))
+        return redirect(url_for('registre_se'))
 
     pessoa_tipo = session.get('pessoa_tipo')
     pessoa_id = session.get('pessoa_id')
 
     if not pessoa_tipo or not pessoa_id:
         flash("Sessão expirada ou inválida. Refaça a identificação.", "warning")
-        return redirect(url_for('atualizacao_cadastral'))
+        return redirect(url_for('registre_se'))
 
     form = CriarSenhaForm()
 
@@ -53,7 +53,7 @@ def criar_senha(cpf):
         if not pessoa:
             flash("❌ Militar não encontrado para este CPF.", "danger")
             _limpa_sessao_validacao()
-            return redirect(url_for('atualizacao_cadastral'))
+            return redirect(url_for('registre_se'))
 
         nome_user = getattr(pessoa, 'nome_completo',
                             getattr(pessoa, 'nome', '')) or ''
@@ -62,7 +62,7 @@ def criar_senha(cpf):
         if not pessoa:
             flash("❌ Aluno não encontrado para este CPF.", "danger")
             _limpa_sessao_validacao()
-            return redirect(url_for('atualizacao_cadastral'))
+            return redirect(url_for('registre_se'))
 
         nome_user = getattr(pessoa, 'nome_completo', '') or ''
 

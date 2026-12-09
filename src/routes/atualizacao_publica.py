@@ -13,11 +13,16 @@ from src.routes.helpers import _limpa_sessao_validacao, criar_conta_militar
 
 
 @app.route('/atualizacao-cadastral', methods=['GET', 'POST'])
-def atualizacao_cadastral():
+def atualizacao_cadastral_antiga():
+    # Endereço antigo da criação de conta (links já divulgados): vai para o novo.
+    return redirect(url_for('registre_se'), code=301)
+
+
+@app.route('/registre-se', methods=['GET', 'POST'])
+def registre_se():
     form = IdentificacaoForm()
 
     if form.validate_on_submit():
-        print("VALIDOU ✅")
         cpf_raw = form.cpf.data
         email_digitado = form.email.data.strip().lower()
 
@@ -58,7 +63,7 @@ def confirmar_matricula():
 
     if not cpf or not pessoa_tipo or not pessoa_id:
         flash("Sessão expirada ou inválida. Refaça a identificação.", "warning")
-        return redirect(url_for('atualizacao_cadastral'))
+        return redirect(url_for('registre_se'))
 
     form = MatriculaConfirmForm()
 
@@ -68,7 +73,7 @@ def confirmar_matricula():
         if not pessoa:
             flash("Registro militar não encontrado para o CPF em validação.", "danger")
             _limpa_sessao_validacao()
-            return redirect(url_for('atualizacao_cadastral'))
+            return redirect(url_for('registre_se'))
         nome_pessoa = getattr(pessoa, 'nome_completo',
                               getattr(pessoa, 'nome', ''))
         matricula_oficial = pessoa.matricula
@@ -78,7 +83,7 @@ def confirmar_matricula():
         if not pessoa:
             flash("Registro de aluno não encontrado para o CPF em validação.", "danger")
             _limpa_sessao_validacao()
-            return redirect(url_for('atualizacao_cadastral'))
+            return redirect(url_for('registre_se'))
         nome_pessoa = getattr(pessoa, 'nome_completo', '')
         matricula_oficial = pessoa.matricula
 
