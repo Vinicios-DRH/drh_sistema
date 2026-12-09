@@ -169,11 +169,13 @@ def esqueci_senha_admin():
         usuario = User.conta_por_cpf(cpf_informado, PERFIL_ADMIN)
 
         # resposta genérica para não ficar revelando conta válida/inválida
-        if usuario and usuario.email and usuario.funcao_user_id != 12:
+        # Conta sem e-mail também passa: a falha fica no log de envios
+        # (Administração > E-mail), em vez de sumir sem rastro.
+        if usuario and usuario.funcao_user_id != 12:
             try:
                 send_reset_password_email(usuario, area="admin")
             except Exception as e:
-                print(f"Erro ao enviar e-mail admin: {e}")
+                app.logger.error("Recuperação de senha (admin) não enviada: %s", e)
 
         flash("Se existir uma conta com esse CPF e e-mail válido, enviaremos um link de recuperação.", "info")
         return redirect(url_for("login"))
@@ -194,11 +196,11 @@ def esqueci_senha_militar():
         # mesma lógica do login militar
         usuario = User.conta_por_cpf(cpf_formatado, PERFIL_MILITAR)
 
-        if usuario and usuario.funcao_user_id == 12 and usuario.email:
+        if usuario and usuario.funcao_user_id == 12:
             try:
                 send_reset_password_email(usuario, area="militar")
             except Exception as e:
-                print(f"Erro ao enviar e-mail militar: {e}")
+                app.logger.error("Recuperação de senha (militar) não enviada: %s", e)
 
         flash("Se existir uma conta com esse CPF e e-mail válido, enviaremos um link de recuperação.", "info")
         return redirect(url_for("login_atualizacao"))

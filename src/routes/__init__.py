@@ -24,3 +24,4 @@ from . import pesquisa_institucional
 from . import entrada_siga
 from . import ferias_40_dias
 from . import painel_usufruto
+from . import admin_email
