@@ -1,8 +1,9 @@
 import re
 
-from flask import current_app
+from flask import current_app, render_template
 from itsdangerous import URLSafeTimedSerializer
 
+from src.models import now_manaus_naive
 from src.services.email_envio import enviar_email
 
 
@@ -43,43 +44,63 @@ def verify_password_reset_token(token: str, max_age: int = 1800) -> dict | None:
         return None
 
 
+VALIDADE_RESET_MIN = 30
+_PARTICULAS = {"da", "das", "de", "do", "dos", "e"}
+
+
+def _nome_bonito(nome: str | None) -> str:
+    """JOÃO CARLOS DA SILVA -> João Carlos da Silva."""
+    palavras = (nome or "").split()
+    return " ".join(
+        p.lower() if i and p.lower() in _PARTICULAS else p.capitalize()
+        for i, p in enumerate(palavras))
+
+
+def _texto_reset(nome, area_label, reset_url, solicitado_em) -> str:
+    linhas = [
+        f"Prezado(a) {nome},",
+        "",
+        f"Recebemos uma solicitação para redefinir a senha da sua conta {area_label} "
+        "no SIGDP, o sistema de gestão de pessoal do CBMAM.",
+        "",
+        "Para criar uma nova senha, acesse:",
+        reset_url,
+        "",
+        f"Este link é pessoal e vale por {VALIDADE_RESET_MIN} minutos "
+        f"(solicitado em {solicitado_em}, horário de Manaus).",
+        "",
+        "Não foi você? Ignore este e-mail: sua senha atual continua valendo.",
+        "O CBMAM nunca pede sua senha por e-mail, telefone ou aplicativo de mensagens.",
+        "",
+        "Corpo de Bombeiros Militar do Amazonas - Diretoria de Pessoal",
+        "Mensagem automática do SIGDP. Por favor, não responda.",
+    ]
+    return "\n".join(linhas)
+
+
 def send_reset_password_email(user, area: str) -> None:
     token = generate_password_reset_token(user.id, area)
     reset_url = build_public_reset_url(token)
 
-    area_label = "administrativa" if area == "admin" else "militar"
-    subject = "CBMAM | DP - Redefinição de Senha"
+    area_label = "administrativa" if area == "admin" else "de militar"
+    nome = _nome_bonito(user.nome) or "usuário(a)"
+    solicitado_em = now_manaus_naive().strftime("%d/%m/%Y às %H:%M")
+    base_url = current_app.config["PUBLIC_BASE_URL"].rstrip("/")
 
-    nome = user.nome or "usuário(a)"
-
-    html = f"""
-    <div style="font:14px Arial,sans-serif;background:#f4f6f8;padding:16px;color:#222">
-      <div style="max-width:520px;margin:auto;background:#fff;border:1px solid #ddd">
-        <div style="background:#0f4fbf;color:#fff;padding:14px;text-align:center">
-          <b>CBMAM | Diretoria de Pessoal</b>
-        </div>
-        <div style="padding:18px">
-          <p>Prezado(a) <b>{nome}</b>,</p>
-          <p>Recebemos uma solicitação para redefinição de senha da área <b>{area_label}</b>.</p>
-          <p style="text-align:center;margin:20px 0">
-            <a href="{reset_url}" style="background:#dc2626;color:#fff;text-decoration:none;padding:10px 16px;border-radius:6px;font-weight:bold">
-              REDEFINIR SENHA
-            </a>
-          </p>
-          <p><b>Validade:</b> 30 minutos.</p>
-          <p style="font-size:12px;color:#555">Se não foi você, ignore este e-mail.</p>
-        </div>
-      </div>
-    </div>
-    """
-
+    html = render_template(
+        "emails/redefinir_senha.html",
+        nome=nome, area_label=area_label, reset_url=reset_url,
+        validade_min=VALIDADE_RESET_MIN, solicitado_em=solicitado_em,
+        logo_url=f"{base_url}/static/img/corpo_de_bombeiros_am_logo_circular.png",
+    )
     html = re.sub(r">\s+<", "><", html)
-    html = re.sub(r"\s{2,}", " ", html).strip()
+    html = re.sub(r"<!--(?!\[).*?-->", "", html, flags=re.S)
 
-    send_email(
-        to=user.email,
-        name=user.nome or "",
-        subject=subject,
-        html_message=html,
+    enviar_email(
+        user.email,
+        "Redefinição de senha | SIGDP - CBMAM",
+        html,
+        nome=user.nome or "",
+        texto=_texto_reset(nome, area_label, reset_url, solicitado_em),
         finalidade=f"reset_senha_{area}",
     )
