@@ -1,0 +1,195 @@
+{% extends "base.html" %}
+{% block title %}Configuração de e-mail — SIGDP{% endblock %}
+{% block body %}
+<div class="container-fluid py-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <h3 class="fw-bold mb-1"><i class="bi bi-envelope-at me-2"></i>Configuração de e-mail</h3>
+      <p class="text-muted small mb-0">
+        Conta usada para enviar a recuperação de senha e os demais e-mails do SIGDP.
+        A senha fica criptografada no banco e nunca é mostrada de volta.
+      </p>
+    </div>
+    {% if gravada %}
+      <span class="badge text-bg-success fs-6">Método em uso: {{ cfg.metodo|upper }}</span>
+    {% else %}
+      <span class="badge text-bg-warning fs-6">Ainda não configurado (usando o gateway antigo)</span>
+    {% endif %}
+  </div>
+
+  {% if not chave_ok %}
+  <div class="alert alert-danger">
+    <b>Falta a chave de criptografia.</b> Defina a variável <code>{{ chave_env }}</code> no <code>.env</code>
+    do SIGDP no servidor (um texto aleatório longo, ex.: gerado com
+    <code>python -c "import secrets; print(secrets.token_urlsafe(48))"</code>) e reinicie o site no IIS.
+    Sem ela não dá para salvar a senha. Guarde essa chave: se ela mudar, a senha precisa ser salva de novo.
+  </div>
+  {% endif %}
+
+  <div class="row g-3">
+    <div class="col-lg-7">
+      <div class="card shadow-sm">
+        <div class="card-body">
+          <form method="post" action="{{ url_for('admin_email_salvar') }}" autocomplete="off">
+            <div class="row g-2">
+              <div class="col-md-4">
+                <label class="form-label small fw-bold">Método</label>
+                <select name="metodo" class="form-select form-select-sm">
+                  <option value="smtp" {{ 'selected' if cfg.metodo == 'smtp' }}>SMTP (direto)</option>
+                  <option value="gateway" {{ 'selected' if cfg.metodo == 'gateway' }}>Gateway antigo (site DRH)</option>
+                </select>
+              </div>
+              <div class="col-md-5">
+                <label class="form-label small fw-bold">Servidor SMTP</label>
+                <input name="smtp_host" class="form-control form-control-sm" value="{{ cfg.smtp_host or '' }}" placeholder="smtp.office365.com">
+              </div>
+              <div class="col-md-3">
+                <label class="form-label small fw-bold">Porta</label>
+                <input name="smtp_porta" type="number" class="form-control form-control-sm" value="{{ cfg.smtp_porta or 587 }}">
+              </div>
+
+              <div class="col-md-4">
+                <label class="form-label small fw-bold">Segurança</label>
+                <select name="seguranca" class="form-select form-select-sm">
+                  <option value="starttls" {{ 'selected' if cfg.seguranca == 'starttls' }}>STARTTLS (porta 587)</option>
+                  <option value="ssl" {{ 'selected' if cfg.seguranca == 'ssl' }}>SSL/TLS direto (porta 465)</option>
+                  <option value="nenhuma" {{ 'selected' if cfg.seguranca == 'nenhuma' }}>Nenhuma (não recomendado)</option>
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small fw-bold">Autenticação</label>
+                <select name="autenticacao" class="form-select form-select-sm">
+                  <option value="senha" {{ 'selected' if cfg.autenticacao == 'senha' }}>Usuário e senha</option>
+                  <option value="oauth2" {{ 'selected' if cfg.autenticacao == 'oauth2' }}>OAuth2 (Microsoft 365)</option>
+                  <option value="nenhuma" {{ 'selected' if cfg.autenticacao == 'nenhuma' }}>Sem autenticação (relay)</option>
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label small fw-bold">Tempo limite (s)</label>
+                <input name="timeout" type="number" min="5" max="120" class="form-control form-control-sm" value="{{ cfg.timeout or 30 }}">
+              </div>
+
+              <div class="col-md-6">
+                <label class="form-label small fw-bold">Usuário (login)</label>
+                <input name="usuario" class="form-control form-control-sm" value="{{ cfg.usuario or '' }}" placeholder="bm6@cbm.am.gov.br">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-bold">Senha
+                  {% if cfg.senha_cript %}<span class="badge text-bg-success">gravada</span>{% else %}<span class="badge text-bg-secondary">não gravada</span>{% endif %}
+                </label>
+                <input name="senha" type="password" class="form-control form-control-sm" autocomplete="new-password"
+                       placeholder="{{ 'deixe vazio para manter a atual' if cfg.senha_cript else 'senha da conta' }}" {{ 'disabled' if not chave_ok }}>
+                {% if cfg.senha_cript %}
+                <div class="form-check small mt-1">
+                  <input class="form-check-input" type="checkbox" name="apagar_senha" id="apagar_senha" value="1">
+                  <label class="form-check-label" for="apagar_senha">apagar a senha gravada</label>
+                </div>
+                {% endif %}
+              </div>
+
+              <div class="col-md-6">
+                <label class="form-label small fw-bold">E-mail do remetente</label>
+                <input name="remetente_email" class="form-control form-control-sm" value="{{ cfg.remetente_email or '' }}" placeholder="bm6@cbm.am.gov.br">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-bold">Nome do remetente</label>
+                <input name="remetente_nome" class="form-control form-control-sm" value="{{ cfg.remetente_nome or '' }}" placeholder="CBMAM | Diretoria de Pessoal">
+              </div>
+            </div>
+
+            <details class="mt-3" {{ 'open' if cfg.autenticacao == 'oauth2' }}>
+              <summary class="small fw-bold">OAuth2 do Microsoft 365 (só se a autenticação for OAuth2)</summary>
+              <div class="row g-2 mt-1">
+                <div class="col-md-6">
+                  <label class="form-label small">Tenant ID</label>
+                  <input name="oauth_tenant_id" class="form-control form-control-sm" value="{{ cfg.oauth_tenant_id or '' }}">
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label small">Client ID (aplicativo)</label>
+                  <input name="oauth_client_id" class="form-control form-control-sm" value="{{ cfg.oauth_client_id or '' }}">
+                </div>
+                <div class="col-md-12">
+                  <label class="form-label small">Segredo do cliente
+                    {% if cfg.oauth_secret_cript %}<span class="badge text-bg-success">gravado</span>{% endif %}
+                  </label>
+                  <input name="oauth_secret" type="password" class="form-control form-control-sm" autocomplete="new-password"
+                         placeholder="{{ 'deixe vazio para manter o atual' if cfg.oauth_secret_cript else '' }}" {{ 'disabled' if not chave_ok }}>
+                  {% if cfg.oauth_secret_cript %}
+                  <div class="form-check small mt-1">
+                    <input class="form-check-input" type="checkbox" name="apagar_oauth_secret" id="apagar_oauth_secret" value="1">
+                    <label class="form-check-label" for="apagar_oauth_secret">apagar o segredo gravado</label>
+                  </div>
+                  {% endif %}
+                </div>
+                <div class="col-12 small text-muted">
+                  O aplicativo precisa da permissão <code>SMTP.SendAsApp</code> no Entra ID e de acesso à caixa
+                  do remetente no Exchange (feito pelo administrador do e-mail).
+                </div>
+              </div>
+            </details>
+
+            <div class="d-flex justify-content-between align-items-center mt-3">
+              <span class="small text-muted">
+                {% if cfg.atualizado_em %}Última alteração: {{ cfg.atualizado_em.strftime('%d/%m/%Y %H:%M') }}{% endif %}
+              </span>
+              <button class="btn btn-primary btn-sm"><i class="bi bi-save"></i> Salvar</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-5">
+      <div class="card shadow-sm mb-3">
+        <div class="card-body">
+          <h6 class="fw-bold">Enviar e-mail de teste</h6>
+          <p class="small text-muted mb-2">Usa a configuração salva. Salve antes de testar.</p>
+          <form method="post" action="{{ url_for('admin_email_teste') }}" class="d-flex gap-2">
+            <input name="para" type="email" required class="form-control form-control-sm" value="{{ email_teste }}" placeholder="destinatário">
+            <button class="btn btn-success btn-sm text-nowrap"><i class="bi bi-send"></i> Enviar teste</button>
+          </form>
+        </div>
+      </div>
+
+      <div class="card shadow-sm">
+        <div class="card-body small">
+          <h6 class="fw-bold">Microsoft 365 (cbm.am.gov.br)</h6>
+          <ul class="mb-0 ps-3">
+            <li>Servidor <code>smtp.office365.com</code>, porta <code>587</code>, STARTTLS, usuário e remetente <code>bm6@cbm.am.gov.br</code>.</li>
+            <li>A caixa precisa estar com <b>SMTP AUTH habilitado</b> no Exchange. Se o teste der erro 5.7.139 / "SmtpClientAuthentication is disabled", é isso.</li>
+            <li>Se a conta tiver MFA, a senha normal não serve: use OAuth2.</li>
+            <li>A Microsoft está desligando a autenticação por senha no SMTP; OAuth2 é o caminho definitivo.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card shadow-sm mt-3">
+    <div class="card-body">
+      <h6 class="fw-bold">Últimos envios</h6>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle small mb-0">
+          <thead><tr><th>Quando</th><th>Finalidade</th><th>Para</th><th>Método</th><th>Resultado</th></tr></thead>
+          <tbody>
+          {% for e in envios %}
+            <tr>
+              <td class="text-nowrap">{{ e.criado_em.strftime('%d/%m/%Y %H:%M:%S') }}</td>
+              <td>{{ e.finalidade }}</td>
+              <td>{{ mascarar(e.destinatario) or '—' }}</td>
+              <td>{{ e.metodo }}</td>
+              <td>
+                {% if e.ok %}<span class="badge text-bg-success">enviado</span>
+                {% else %}<span class="badge text-bg-danger">falhou</span> <span class="text-danger">{{ e.erro }}</span>{% endif %}
+              </td>
+            </tr>
+          {% else %}
+            <tr><td colspan="5" class="text-muted">Nenhum envio registrado ainda.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

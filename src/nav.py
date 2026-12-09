@@ -706,6 +706,8 @@ def build_nav(militar_id_atual: Optional[int] = None) -> List[Dict[str, Any]]:
                          "admin_obm_gestao.index", perm="NAV_ADMIN_OBM_GESTAO"),
                 _mk_item("OBMs (listar/adicionar)",
                          "admin_obms.index", perm="NAV_ADMIN_OBMS"),
+                _mk_item("E-mail (envio e teste)",
+                         "admin_email", rule=(lambda: is_super)),
 
                 # NOVO ITEM ADICIONADO AQUI:
                 _mk_item("Auditoria de Exportações",

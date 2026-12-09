@@ -1,10 +1,9 @@
 import re
 
-import requests
-from flask import current_app, url_for
+from flask import current_app
 from itsdangerous import URLSafeTimedSerializer
 
-CBMAM_EMAIL_GATEWAY_URL = "https://www.cbm.am.gov.br/drh/servidor/apiEnviarEmail"
+from src.services.email_envio import enviar_email
 
 
 def build_public_reset_url(token: str) -> str:
@@ -12,21 +11,11 @@ def build_public_reset_url(token: str) -> str:
     return f"{base_url}/resetar-senha/{token}"
 
 
-def send_email(to: str, name: str, subject: str, html_message: str, timeout: int = 30) -> dict:
-    params = {
-        "to": to,
-        "name": name or "",
-        "subject": subject,
-        "message": html_message,
-    }
-
-    response = requests.get(
-        CBMAM_EMAIL_GATEWAY_URL,
-        params=params,
-        timeout=timeout
-    )
-    response.raise_for_status()
-    return response.json()
+def send_email(to: str, name: str, subject: str, html_message: str, timeout: int = 30,
+               finalidade: str = "geral") -> None:
+    """Mantido por compatibilidade: envia pela configuração de e-mail do banco
+    (tela Administração > E-mail). Levanta EmailErro se não enviar."""
+    enviar_email(to, subject, html_message, nome=name, finalidade=finalidade)
 
 
 def _get_reset_serializer() -> URLSafeTimedSerializer:
@@ -54,7 +43,7 @@ def verify_password_reset_token(token: str, max_age: int = 1800) -> dict | None:
         return None
 
 
-def send_reset_password_email(user, area: str) -> dict:
+def send_reset_password_email(user, area: str) -> None:
     token = generate_password_reset_token(user.id, area)
     reset_url = build_public_reset_url(token)
 
@@ -87,9 +76,10 @@ def send_reset_password_email(user, area: str) -> dict:
     html = re.sub(r">\s+<", "><", html)
     html = re.sub(r"\s{2,}", " ", html).strip()
 
-    return send_email(
+    send_email(
         to=user.email,
         name=user.nome or "",
         subject=subject,
-        html_message=html
+        html_message=html,
+        finalidade=f"reset_senha_{area}",
     )
