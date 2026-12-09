@@ -249,6 +249,7 @@ from src.routes.api_taf import bp_api_taf
 from src.routes.taf import taf_admin_bp
 from src.routes.historico import bp_historico
 from src.routes.atualizacao_cadastral import bp_atualizacao_cadastral
+from src.services import atualizacao_periodica  # noqa: F401 (trava da atualização a cada 4 meses)
 from src.routes.junta import junta_bp
 from src.routes.remove_bg import remove_bg_bp
 

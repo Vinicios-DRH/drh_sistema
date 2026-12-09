@@ -19,6 +19,7 @@ from src.models import (
     User,  # se tua model existir no mesmo arquivo
 )
 from src.forms import AtualizacaoCadastralForm
+from src.services import atualizacao_periodica
 from src.utils.cadastro_status import (
     get_campos_pendentes_cadastro,
 )
@@ -75,10 +76,9 @@ def _get_militar_do_usuario():
     if not current_user.is_authenticated:
         return None
 
-    if not current_user.militar_id:
-        return None
-
-    return Militar.query.get(current_user.militar_id)
+    # Pelo militar_id da conta ou, sem ele, pelo CPF (mesma regra da
+    # cobrança periódica, para quem é cobrado sempre conseguir salvar).
+    return atualizacao_periodica.militar_do_usuario(current_user)
 
 
 def _registrar_auditoria(militar_id, observacao="Militar realizou atualização cadastral."):
@@ -103,6 +103,9 @@ def atualizar():
     if not militar:
         flash("Seu usuário não está vinculado a um cadastro de militar.", "danger")
         return redirect(url_for("home"))
+
+    situacao_periodica = atualizacao_periodica.situacao(militar.id)
+    era_obrigatoria = situacao_periodica["pendente"]
 
     form = AtualizacaoCadastralForm()
 
@@ -306,6 +309,17 @@ def atualizar():
 
             pendentes = get_campos_pendentes_cadastro(militar)
 
+            # Atualização periódica: com o registro de auditoria acima o
+            # usuário fica em dia por mais um ciclo.
+            atualizacao_periodica.esquecer_situacao()
+            if era_obrigatoria:
+                flash(
+                    "Obrigado! Seus dados foram atualizados. A próxima atualização "
+                    f"será pedida daqui a {situacao_periodica['meses']} meses.",
+                    "success"
+                )
+                return redirect(url_for("home"))
+
             if militar.cadastro_atualizado:
                 flash(
                     "Atualização cadastral salva com sucesso. Seu cadastro está completo.",
@@ -364,7 +378,14 @@ def atualizar():
     else:
         if request.method == "POST":
             print("ERROS DO FORM:", form.errors)
-            flash(f"Erros no formulário: {form.errors}", "danger")
+            nomes = ", ".join(
+                getattr(form, campo).label.text for campo in form.errors
+                if hasattr(form, campo) and campo != "csrf_token"
+            )
+            if "csrf_token" in form.errors:
+                flash("A página expirou. Preencha e salve de novo.", "danger")
+            if nomes:
+                flash(f"Confira os campos: {nomes}.", "danger")
 
     campos_pendentes = get_campos_pendentes_cadastro(militar)
     cadastro_completo = len(campos_pendentes) == 0
@@ -379,6 +400,8 @@ def atualizar():
         contatos_emergencia=contatos_emergencia,
         conjuge=conjuge,
         eh_al_sd=eh_al_sd,
+        atualizacao_obrigatoria=era_obrigatoria,
+        situacao_periodica=situacao_periodica,
     )
 
 
