@@ -72,7 +72,7 @@ def _texto_reset(nome, area_label, reset_url, solicitado_em) -> str:
         "Não foi você? Ignore este e-mail: sua senha atual continua valendo.",
         "O CBMAM nunca pede sua senha por e-mail, telefone ou aplicativo de mensagens.",
         "",
-        "Corpo de Bombeiros Militar do Amazonas - Diretoria de Pessoal",
+        "Corpo de Bombeiros Militar do Amazonas - BM-6 Setor de Tecnologia da Informação",
         "Mensagem automática do SIGDP. Por favor, não responda.",
     ]
     return "\n".join(linhas)
