@@ -284,6 +284,25 @@
             </div>
         </div>
 
+        {% if atualizacao_obrigatoria %}
+        <div class="alert alert-warning d-flex align-items-start gap-2 mb-4" role="alert">
+            <i class="bi bi-exclamation-triangle-fill fs-5"></i>
+            <div>
+                <strong>Atualização cadastral obrigatória.</strong>
+                Confira e salve seus dados para voltar a usar o sistema. Endereço, cidade, UF, CEP,
+                celular e e-mail são obrigatórios.
+            </div>
+        </div>
+        {% elif situacao_periodica and situacao_periodica.vence_em %}
+        <div class="alert alert-light border d-flex align-items-center gap-2 mb-4" role="status">
+            <i class="bi bi-calendar-check"></i>
+            <div>
+                Seu cadastro está em dia. A próxima atualização obrigatória será pedida a partir de
+                <strong>{{ situacao_periodica.vence_em.strftime('%d/%m/%Y') }}</strong>.
+            </div>
+        </div>
+        {% endif %}
+
         {% set labels_campos = {
         'grau_instrucao': 'Grau de instrução',
         'raca': 'Raça/Cor',
@@ -1052,4 +1071,47 @@
         }
     });
 </script>
+{% if atualizacao_obrigatoria %}
+<div class="modal fade" id="modalAtualizacaoObrigatoria" data-bs-backdrop="static" data-bs-keyboard="false"
+    tabindex="-1" aria-labelledby="modalAtualizacaoObrigatoriaTitulo" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-warning-subtle">
+                <h5 class="modal-title" id="modalAtualizacaoObrigatoriaTitulo">
+                    <i class="bi bi-person-vcard me-1"></i> Atualize seu cadastro
+                </h5>
+            </div>
+            <div class="modal-body">
+                <p>
+                    Para continuar usando o sistema, você precisa <strong>conferir e atualizar seus dados
+                    cadastrais</strong>: e-mail, celular, endereço, contatos de emergência e demais informações.
+                </p>
+                <p>
+                    Essa atualização é <strong>obrigatória a cada {{ situacao_periodica.meses }} meses</strong>
+                    para todos os usuários. Assim a Diretoria de Pessoal consegue falar com você e manter sua
+                    ficha correta.
+                </p>
+                <p class="mb-0 text-muted small">
+                    Depois de salvar, o acesso ao sistema volta ao normal. Se os dados já estiverem certos,
+                    basta conferir e salvar.
+                </p>
+            </div>
+            <div class="modal-footer">
+                <a href="{{ url_for('sair') }}" class="btn btn-outline-secondary">Sair</a>
+                <button type="button" class="btn btn-primary" data-bs-dismiss="modal">
+                    Atualizar meus dados
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+        const el = document.getElementById("modalAtualizacaoObrigatoria");
+        if (el && window.bootstrap) {
+            bootstrap.Modal.getOrCreateInstance(el).show();
+        }
+    });
+</script>
+{% endif %}
 {% endblock %}

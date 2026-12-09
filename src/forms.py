@@ -710,30 +710,26 @@ class FormPerfilExterno(FlaskForm):
     submit = SubmitField('Salvar alterações')
 
 
-GRAU_INSTRUCAO_CHOICES = [
-    ("", "Selecione"),
-    ("ENSINO FUNDAMENTAL INCOMPLETO", "Ensino Fundamental Incompleto"),
-    ("ENSINO FUNDAMENTAL COMPLETO", "Ensino Fundamental Completo"),
-    ("ENSINO MEDIO INCOMPLETO", "Ensino Médio Incompleto"),
-    ("ENSINO MEDIO COMPLETO", "Ensino Médio Completo"),
-    ("ENSINO SUPERIOR INCOMPLETO", "Ensino Superior Incompleto"),
-    ("ENSINO SUPERIOR COMPLETO", "Ensino Superior Completo"),
-    ("ESPECIALIZACAO", "Especialização"),
-    ("POS_GRADUACAO", "Pós-graduação"),
-    ("MESTRADO", "Mestrado"),
-    ("DOUTORADO", "Doutorado"),
-    ("POS_DOUTORADO", "Pós-doutorado"),
-]
+# Os valores são os textos gravados no SIGA (servidor_publico), iguais aos do
+# cadastro do SIGA. Antes eram códigos (ex.: POS_GRADUACAO) que não batiam com
+# o banco: a tela abria sem nada marcado e salvar apagava o valor.
+GRAU_INSTRUCAO_CHOICES = [("", "Selecione")] + [(v, v) for v in (
+    "Ensino Fundamental Incompleto",
+    "Ensino Fundamental Completo",
+    "Ensino Médio Incompleto",
+    "Ensino Médio Completo",
+    "Ensino Superior Incompleto",
+    "Ensino Superior Completo",
+    "Especialização",
+    "Pós-graduação",
+    "Mestrado",
+    "Doutorado",
+    "Pós-doutorado",
+)]
 
-RACA_CHOICES = [
-    ("", "Selecione"),
-    ("BRANCA", "Branca"),
-    ("PRETA", "Preta"),
-    ("PARDA", "Parda"),
-    ("AMARELA", "Amarela"),
-    ("INDIGENA", "Indígena"),
-    ("NAO_DECLARADA", "Não declarada"),
-]
+RACA_CHOICES = [("", "Selecione")] + [(v, v) for v in (
+    "Branca", "Preta", "Parda", "Amarela", "Indígena", "Não declarada",
+)]
 
 ESTADO_CIVIL_CHOICES = [
     ("", "Selecione"),
@@ -827,7 +823,7 @@ class AtualizacaoCadastralForm(FlaskForm):
     endereco = StringField(
         "Endereço",
         filters=[strip_filter],
-        validators=[Optional(), Length(max=100)]
+        validators=[DataRequired(message="Informe o endereço."), Length(max=100)]
     )
     complemento = StringField(
         "Complemento",
@@ -837,27 +833,27 @@ class AtualizacaoCadastralForm(FlaskForm):
     cidade = StringField(
         "Cidade",
         filters=[strip_filter],
-        validators=[Optional(), Length(max=50)]
+        validators=[DataRequired(message="Informe a cidade."), Length(max=50)]
     )
     estado = SelectField(
         "UF",
         choices=UF_CHOICES,
-        validators=[Optional()]
+        validators=[DataRequired(message="Informe a UF.")]
     )
     cep = StringField(
         "CEP",
         filters=[strip_filter],
-        validators=[Optional(), Length(max=20)]
+        validators=[DataRequired(message="Informe o CEP."), Length(max=20)]
     )
     celular = StringField(
         "Celular",
         filters=[strip_filter],
-        validators=[Optional(), Length(max=50)]
+        validators=[DataRequired(message="Informe o celular."), Length(max=50)]
     )
     email = StringField(
         "E-mail",
         filters=[strip_filter],
-        validators=[Optional(), Email(), Length(max=100)]
+        validators=[DataRequired(message="Informe o e-mail."), Email(), Length(max=100)]
     )
 
     # Novos campos
