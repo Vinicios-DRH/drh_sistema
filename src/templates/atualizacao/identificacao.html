@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
-    <title>Atualização Cadastral - CBMAM</title>
+    <title>Registre-se - CBMAM</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
 
     <!-- Bootstrap 5 -->
@@ -75,24 +75,46 @@
     <div class="card">
         <img src="{{ url_for('static', filename='img/logobm.png') }}" alt="Logo CBMAM" class="logo-top">
         <!-- você pode trocar o caminho da logo -->
-        <h3><i class="bi bi-person-check-fill"></i> Atualização Cadastral</h3>
+        <h3><i class="bi bi-person-plus-fill"></i> Registre-se</h3>
+        <p class="text-center small text-white-50 mb-3">
+            Crie sua conta com seu CPF e e-mail. Depois você confirma sua matrícula e cria sua senha.
+        </p>
+
+        {# Sem isto os avisos (CPF não encontrado, conta já existente...) não apareciam
+           e a tela só recarregava, parecendo que não funcionava. #}
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+        <div class="alert alert-{{ category.replace('alert-', '') }} py-2 small" role="alert">{{ message }}</div>
+        {% endfor %}
+        {% endwith %}
+
         <form method="POST" novalidate>
             {{ form.hidden_tag() }}
+            {% if form.csrf_token and form.csrf_token.errors %}
+            <div class="alert alert-warning py-2 small" role="alert">
+                A página expirou. Preencha de novo e clique em Prosseguir.
+            </div>
+            {% endif %}
 
             <div class="mb-3">
                 {{ form.cpf.label(class="form-label") }}
-                {{ form.cpf(class="form-control", placeholder="Digite seu CPF") }}
+                {{ form.cpf(class="form-control" + (" is-invalid" if form.cpf.errors else ""), placeholder="Digite seu CPF") }}
+                {% if form.cpf.errors %}<div class="invalid-feedback d-block">Informe o CPF.</div>{% endif %}
             </div>
 
             <div class="mb-3">
                 {{ form.email.label(class="form-label") }}
-                {{ form.email(class="form-control", placeholder="Digite seu e-mail") }}
+                {{ form.email(class="form-control" + (" is-invalid" if form.email.errors else ""), placeholder="Digite seu e-mail") }}
+                {% if form.email.errors %}<div class="invalid-feedback d-block">Informe um e-mail válido.</div>{% endif %}
             </div>
 
             <div class="d-grid">
                 {{ form.submit(class="btn btn-primary btn-lg") }}
             </div>
         </form>
+        <div class="text-center mt-3 small">
+            Já tem conta? <a href="{{ url_for('login_atualizacao') }}" class="link-light">Entrar</a>
+        </div>
     </div>
 
     <!-- Bootstrap Bundle -->
