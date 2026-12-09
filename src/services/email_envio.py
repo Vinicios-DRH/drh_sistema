@@ -152,7 +152,7 @@ def config_ou_nova() -> EmailConfig:
             id=1, metodo="smtp", smtp_host="smtp.office365.com", smtp_porta=587,
             seguranca="starttls", autenticacao="senha",
             usuario="bm6@cbm.am.gov.br", remetente_email="bm6@cbm.am.gov.br",
-            remetente_nome="CBMAM | Diretoria de Pessoal", timeout=30)
+            remetente_nome="CBMAM | BM-6 Setor de Tecnologia da Informação", timeout=30)
     return cfg
 
 

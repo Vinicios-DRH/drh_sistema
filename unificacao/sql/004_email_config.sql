@@ -49,6 +49,6 @@ INSERT INTO sigdp_email_config
   (id, metodo, smtp_host, smtp_porta, seguranca, autenticacao, usuario,
    remetente_email, remetente_nome, timeout, atualizado_em)
 SELECT 1, 'gateway', 'smtp.office365.com', 587, 'starttls', 'senha', 'bm6@cbm.am.gov.br',
-       'bm6@cbm.am.gov.br', 'CBMAM | Diretoria de Pessoal', 30, NOW()
+       'bm6@cbm.am.gov.br', 'CBMAM | BM-6 Setor de Tecnologia da Informação', 30, NOW()
 FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM sigdp_email_config WHERE id = 1);

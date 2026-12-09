@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<title>Redefinição de senha | SIGDP</title>
+</head>
+<body style="margin:0;padding:0;background-color:#eef1f5;">
+<!-- Texto de pré-visualização (aparece na lista da caixa de entrada) -->
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:#eef1f5;">
+  Use o link para criar uma nova senha de acesso ao SIGDP. Válido por {{ validade_min }} minutos.
+</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#eef1f5;">
+  <tr>
+    <td align="center" style="padding:28px 12px;">
+      <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background-color:#ffffff;border:1px solid #dde2e8;">
+
+        <!-- Faixa institucional -->
+        <tr><td style="height:5px;line-height:5px;font-size:0;background-color:#b91c1c;">&nbsp;</td></tr>
+        <tr>
+          <td style="padding:22px 32px;background-color:#13233a;">
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td width="64" valign="middle" style="padding-right:16px;">
+                  <img src="{{ logo_url }}" width="60" height="60" alt="CBMAM" style="display:block;border:0;width:60px;height:60px;">
+                </td>
+                <td valign="middle" style="font-family:Arial,Helvetica,sans-serif;color:#ffffff;">
+                  <div style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:#c9d3e0;">Governo do Estado do Amazonas</div>
+                  <div style="font-size:17px;font-weight:bold;line-height:22px;">Corpo de Bombeiros Militar do Amazonas</div>
+                  <div style="font-size:13px;color:#c9d3e0;">BM-6 &middot; Setor de Tecnologia da Informação</div>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+
+        <!-- Conteúdo -->
+        <tr>
+          <td style="padding:32px 32px 8px 32px;font-family:Arial,Helvetica,sans-serif;color:#1f2933;font-size:15px;line-height:23px;">
+            <h1 style="margin:0 0 18px 0;font-size:21px;line-height:28px;color:#13233a;font-weight:bold;">Redefinição de senha</h1>
+            <p style="margin:0 0 14px 0;">Prezado(a) <strong>{{ nome }}</strong>,</p>
+            <p style="margin:0 0 14px 0;">
+              Recebemos uma solicitação para redefinir a senha da sua conta
+              {{ area_label }} no <strong>SIGDP</strong>, o sistema de gestão de pessoal do CBMAM.
+            </p>
+            <p style="margin:0 0 22px 0;">Para criar uma nova senha, clique no botão abaixo:</p>
+          </td>
+        </tr>
+
+        <!-- Botão (tabela para funcionar também no Outlook) -->
+        <tr>
+          <td align="center" style="padding:0 32px 24px 32px;">
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td align="center" bgcolor="#b91c1c" style="border-radius:4px;">
+                  <a href="{{ reset_url }}" target="_blank"
+                     style="display:inline-block;padding:14px 34px;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:4px;">
+                    Criar nova senha
+                  </a>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+
+        <!-- Validade e segurança -->
+        <tr>
+          <td style="padding:0 32px 8px 32px;font-family:Arial,Helvetica,sans-serif;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f5f7fa;border-left:4px solid #13233a;">
+              <tr>
+                <td style="padding:14px 18px;font-size:13px;line-height:20px;color:#3e4c59;">
+                  <strong style="color:#13233a;">Este link é pessoal e vale por {{ validade_min }} minutos.</strong><br>
+                  Solicitado em {{ solicitado_em }} (horário de Manaus). Depois desse prazo, faça um novo pedido na tela de login.
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:18px 32px 8px 32px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:20px;color:#52606d;">
+            <p style="margin:0 0 12px 0;">
+              <strong>Não foi você?</strong> Ignore este e-mail: sua senha atual continua valendo e nada será alterado.
+            </p>
+            <p style="margin:0 0 12px 0;">
+              O CBMAM nunca pede sua senha por e-mail, telefone ou aplicativo de mensagens.
+            </p>
+          </td>
+        </tr>
+
+        <!-- Link em texto -->
+        <tr>
+          <td style="padding:8px 32px 28px 32px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:18px;color:#7b8794;">
+            Se o botão não funcionar, copie e cole este endereço no navegador:<br>
+            <a href="{{ reset_url }}" target="_blank" style="color:#1d4ed8;word-break:break-all;">{{ reset_url }}</a>
+          </td>
+        </tr>
+
+        <!-- Rodapé -->
+        <tr>
+          <td style="padding:20px 32px;background-color:#f5f7fa;border-top:1px solid #dde2e8;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:18px;color:#7b8794;text-align:center;">
+            <strong style="color:#52606d;">Corpo de Bombeiros Militar do Amazonas &middot; BM-6 Setor de Tecnologia da Informação</strong><br>
+            Mensagem automática do SIGDP. Por favor, não responda a este e-mail.<br>
+            Em caso de dúvida, procure o BM-6 Setor de Tecnologia da Informação.
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+</body>
+</html>
