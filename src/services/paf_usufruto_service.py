@@ -599,6 +599,7 @@ def consultar_painel_chefia_usufruto(
     quadro_id: int | None = None,
     situacao: str = "",
     funcao_id: int | None = None,
+    sem_paginacao: bool = False,
 ) -> dict:
     """Retorna a lista de militares do efetivo da chefia, seus status de
     solicitação de usufruto, KPIs e dados para os gráficos mensais de férias.
@@ -677,12 +678,16 @@ def consultar_painel_chefia_usufruto(
                 "obm_id": oid,
                 "obm_siglas": [osigla],
                 "funcao_ids": {fid} if fid else set(),
+                "funcao_nomes": [fnome] if fnome else [],
+                "quadro_sigla": quadro_sigla or "",
             }
         else:
             if osigla not in militares_map[m.id]["obm_siglas"]:
                 militares_map[m.id]["obm_siglas"].append(osigla)
             if fid:
                 militares_map[m.id]["funcao_ids"].add(fid)
+            if fnome and fnome not in militares_map[m.id]["funcao_nomes"]:
+                militares_map[m.id]["funcao_nomes"].append(fnome)
 
     # Filtros do efetivo (posto/graduação, quadro, situação, função): valem
     # para a lista, os KPIs e o gráfico. As opções vêm do efetivo das OBMs.
@@ -815,7 +820,10 @@ def consultar_painel_chefia_usufruto(
     ordem_status = {"pendente": 0, "aprovado": 1, "indeferido": 2, "nao_enviou": 3}
     itens.sort(key=lambda x: (ordem_status.get(x["cat_status"], 9), x["nome"]))
 
-    paginacao = _montar_paginacao(len(itens), pagina, por_pagina)
+    if sem_paginacao:  # exportação: todos os militares filtrados
+        paginacao = _montar_paginacao(len(itens), 1, max(len(itens), 1))
+    else:
+        paginacao = _montar_paginacao(len(itens), pagina, por_pagina)
     itens_pagina = itens[paginacao["inicio"]:paginacao["fim"]]
 
     # Monta os dados completos (cálculo de direito, modalidade etc.) só para a página atual
@@ -836,6 +844,9 @@ def consultar_painel_chefia_usufruto(
                 "militar": m,
                 "pg_sigla": info["pg_sigla"],
                 "obm_sigla": " / ".join(info["obm_siglas"]),
+                "quadro_sigla": info["quadro_sigla"],
+                "funcao": " / ".join(info["funcao_nomes"]),
+                "situacao": _situacao_normalizada(m),
                 "direito_dias": direito_militar,
                 "novo_paf": np,
                 "mes_pagamento_nome": mes_pag_nome,

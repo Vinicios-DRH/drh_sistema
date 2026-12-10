@@ -617,6 +617,53 @@ def usufruto():
 OPCOES_POR_PAGINA_CHEFIA = (25, 50, 100)
 
 
+FUNCOES_CHEFIA_DRH = frozenset({"DIRETOR DRH", "CHEFE DRH"})
+
+
+def _pode_filtrar_situacao() -> bool:
+    """Filtro (e coluna) de situação no painel da chefia: só super usuário e
+    chefia da DRH (Diretor DRH / Chefe DRH)."""
+    if is_super():
+        return True
+    return _ocupacao_nome().strip() in FUNCOES_CHEFIA_DRH
+
+
+def _filtros_chefia_usufruto() -> dict:
+    """Lê os filtros do painel da chefia (tela e Excel usam os mesmos)."""
+    por_pagina = request.args.get("por_pagina", type=int) or 25
+    if por_pagina not in OPCOES_POR_PAGINA_CHEFIA:
+        por_pagina = 25
+    filtros_efetivo = {
+        "posto_grad_id": request.args.get("posto_grad_id", type=int),
+        "quadro_id": request.args.get("quadro_id", type=int),
+        "situacao": (request.args.get("situacao") or "").strip().upper() if _pode_filtrar_situacao() else "",
+        "funcao_id": request.args.get("funcao_id", type=int),
+    }
+    return {
+        "ano": request.args.get("ano", type=int) or _ano_atual_manaus(),
+        "obm_id": request.args.get("obm_id", type=int),
+        "status_filtro": (request.args.get("status") or "todos").strip().lower(),
+        "busca": (request.args.get("q") or "").strip(),
+        "pagina": request.args.get("pagina", type=int) or 1,
+        "por_pagina": por_pagina,
+        "filtros_efetivo": filtros_efetivo,
+    }
+
+
+def _consultar_chefia(f: dict, sem_paginacao: bool = False) -> dict:
+    return consultar_painel_chefia_usufruto(
+        **f["filtros_efetivo"],
+        user=current_user,
+        ano=f["ano"],
+        obm_id_filtro=f["obm_id"],
+        status_filtro=f["status_filtro"],
+        busca=f["busca"],
+        pagina=f["pagina"],
+        por_pagina=f["por_pagina"],
+        sem_paginacao=sem_paginacao,
+    )
+
+
 @bp_paf.route("/chefia-usufruto", methods=["GET"])
 @login_required
 def chefia_usufruto():
@@ -626,46 +673,126 @@ def chefia_usufruto():
         flash("Acesso restrito a Chefes, Diretores, Comandantes e DRH.", "danger")
         return redirect(url_for("home"))
 
-    ano = request.args.get("ano", type=int) or _ano_atual_manaus()
-    obm_id = request.args.get("obm_id", type=int)
-    status_filtro = (request.args.get("status") or "todos").strip().lower()
-    busca = (request.args.get("q") or "").strip()
-    pagina = request.args.get("pagina", type=int) or 1
-    por_pagina = request.args.get("por_pagina", type=int) or 25
-    if por_pagina not in OPCOES_POR_PAGINA_CHEFIA:
-        por_pagina = 25
-    filtros_efetivo = {
-        "posto_grad_id": request.args.get("posto_grad_id", type=int),
-        "quadro_id": request.args.get("quadro_id", type=int),
-        "situacao": (request.args.get("situacao") or "").strip().upper(),
-        "funcao_id": request.args.get("funcao_id", type=int),
-    }
-
-    painel = consultar_painel_chefia_usufruto(
-        **filtros_efetivo,
-        user=current_user,
-        ano=ano,
-        obm_id_filtro=obm_id,
-        status_filtro=status_filtro,
-        busca=busca,
-        pagina=pagina,
-        por_pagina=por_pagina,
-    )
+    f = _filtros_chefia_usufruto()
+    ano = f["ano"]
+    filtros_efetivo = f["filtros_efetivo"]
+    painel = _consultar_chefia(f)
+    filtros_url = {k: v for k, v in filtros_efetivo.items() if v}
 
     return render_template(
         "paf/paf_chefia_usufruto.html",
         ano=ano,
-        obm_id_filtro=obm_id,
-        status_filtro=status_filtro,
-        busca=busca,
+        obm_id_filtro=f["obm_id"],
+        status_filtro=f["status_filtro"],
+        busca=f["busca"],
         painel=painel,
         meses_pt=MESES_PT,
         opcoes_por_pagina=OPCOES_POR_PAGINA_CHEFIA,
         filtros_efetivo=filtros_efetivo,
         validacao_fechada=not servico_paf_aberto(SERVICO_VALIDACAO, ano),
         super_user=is_super(),
+        pode_filtrar_situacao=_pode_filtrar_situacao(),
         # mantém os filtros do efetivo nos links (KPIs, paginação, limpar)
-        filtros_url={k: v for k, v in filtros_efetivo.items() if v},
+        filtros_url=filtros_url,
+        url_excel=url_for(
+            "paf.chefia_usufruto_excel", ano=ano, obm_id=f["obm_id"], status=f["status_filtro"],
+            q=f["busca"] or None, **filtros_url),
+    )
+
+
+_STATUS_CHEFIA_LABEL = {
+    "pendente": "Aguardando validação",
+    "aprovado": "Validado pela chefia",
+    "indeferido": "Indeferido",
+    "nao_enviou": "Não enviou",
+}
+
+
+@bp_paf.route("/chefia-usufruto/excel", methods=["GET"])
+@login_required
+def chefia_usufruto_excel():
+    """Excel das datas de usufruto do efetivo da chefia, com os mesmos filtros
+    da tela (todas as páginas)."""
+    if not usuario_eh_chefe_ou_gestor_paf(current_user):
+        flash("Acesso restrito a Chefes, Diretores, Comandantes e DRH.", "danger")
+        return redirect(url_for("home"))
+
+    f = _filtros_chefia_usufruto()
+    ano = f["ano"]
+    painel = _consultar_chefia(f, sem_paginacao=True)
+    com_situacao = _pode_filtrar_situacao()
+
+    def dt(v, fmt="%d/%m/%Y"):
+        return v.strftime(fmt) if v else ""
+
+    data = []
+    for it in painel["itens"]:
+        m = it["militar"]
+        pl = it["plano"]
+        linha = {
+            "Posto/Graduação": it["pg_sigla"],
+            "Nome": m.nome_completo or "",
+            "Nome de guerra": m.nome_guerra or "",
+            "Matrícula": m.matricula or "",
+            "Quadro": it["quadro_sigla"],
+            "OBM": it["obm_sigla"],
+            "Função": it["funcao"],
+        }
+        if com_situacao:
+            linha["Situação"] = it["situacao"]
+        linha.update({
+            "Status": _STATUS_CHEFIA_LABEL.get(it["cat_status"], it["cat_status"]),
+            "Direito (dias)": it["direito_dias"],
+            "Modalidade": it["modalidade"],
+            "Mês de pagamento": it["mes_pagamento_nome"] if it["mes_pagamento_nome"] != "—" else "",
+            "Pagamento homologado": "Sim" if it["mes_pagamento_homologado"] else "Não",
+        })
+        for n in (1, 2, 3):
+            linha[f"{n}º período início"] = dt(getattr(pl, f"inicio_p{n}", None)) if pl else ""
+            linha[f"{n}º período fim"] = dt(getattr(pl, f"fim_p{n}", None)) if pl else ""
+            linha[f"{n}º período dias"] = (getattr(pl, f"qtd_dias_p{n}", None) or "") if pl else ""
+        linha.update({
+            "Alterado pela chefia": "Sim" if (pl and pl.alterado_pela_chefia) else "",
+            "Motivo da alteração": (pl.motivo_alteracao or "") if pl else "",
+            "Pedido original do militar": (pl.periodos_originais or "") if pl else "",
+            "Motivo do indeferimento": (pl.motivo_indeferimento or "") if pl else "",
+            "Observação do militar": (pl.observacao_militar or "") if pl else "",
+            "Avaliado em": dt(pl.avaliado_em, "%d/%m/%Y %H:%M") if pl else "",
+        })
+        data.append(linha)
+
+    colunas = list(data[0].keys()) if data else ["Posto/Graduação", "Nome", "Status"]
+    df = pd.DataFrame(data, columns=colunas)
+    df_meses = pd.DataFrame([{
+        "Mês": gm["mes_nome"],
+        "Militares": gm["militares_distintos"],
+        "Períodos": gm["total_periodos"],
+        "Validados": gm["aprovados"],
+        "Aguardando": gm["pendentes"],
+    } for gm in painel["grafico_meses"]])
+
+    output = BytesIO()
+    with pd.ExcelWriter(output, engine="xlsxwriter") as writer:
+        for nome_aba, frame in ((f"Usufruto {ano}", df), ("Resumo por mês", df_meses)):
+            frame.to_excel(writer, index=False, sheet_name=nome_aba)
+            ws = writer.sheets[nome_aba]
+            ws.freeze_panes(1, 0)
+            ws.autofilter(0, 0, max(len(frame), 1), len(frame.columns) - 1)
+            for i, col in enumerate(frame.columns):
+                maior = max([len(str(col))] + [len(str(x)) for x in frame[col].head(500)])
+                ws.set_column(i, i, min(maior + 2, 45))
+    output.seek(0)
+
+    filtros_log = {k: v for k, v in {
+        "ano": ano, "obm_id": f["obm_id"], "status": f["status_filtro"], "q": f["busca"],
+        **f["filtros_efetivo"]}.items() if v not in (None, "", "todos")}
+    registrar_log_download(f"PAF Usufruto da Chefia {ano}", colunas, filtros_log)
+
+    return send_file(
+        output,
+        download_name=f"paf_usufruto_{ano}.xlsx",
+        as_attachment=True,
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
 
 

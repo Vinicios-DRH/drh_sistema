@@ -237,6 +237,9 @@
         <a href="{{ url_for('paf.usufruto', ano=ano) }}" class="btn btn-outline-light btn-sm">
           <i class="bi bi-calendar-plus me-1"></i> Meu Próprio Usufruto
         </a>
+        <a href="{{ url_excel }}" class="btn btn-success btn-sm" title="Baixa a lista com os filtros aplicados (todas as páginas)">
+          <i class="bi bi-file-earmark-excel me-1"></i> Baixar Excel
+        </a>
       </div>
     </div>
   </div>
@@ -373,6 +376,7 @@
         </select>
       </div>
 
+      {% if pode_filtrar_situacao %}
       <div class="col-6 col-md-2">
         <label class="form-label small fw-bold text-secondary mb-1">Situação</label>
         <select name="situacao" class="form-select form-select-sm" onchange="this.form.submit()">
@@ -382,8 +386,9 @@
           {% endfor %}
         </select>
       </div>
+      {% endif %}
 
-      <div class="col-6 col-md-2">
+      <div class="col-6 {{ 'col-md-2' if pode_filtrar_situacao else 'col-md-4' }}">
         <label class="form-label small fw-bold text-secondary mb-1">Função</label>
         <select name="funcao_id" class="form-select form-select-sm" onchange="this.form.submit()">
           <option value="">Todas</option>
