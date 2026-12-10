@@ -336,6 +336,11 @@ def build_nav(militar_id_atual: Optional[int] = None) -> List[Dict[str, Any]]:
                     rule=_rule_painel_usufruto,
                 ),
                 _mk_item(
+                    "Abrir/Fechar Serviços do PAF",
+                    "paf_servicos",
+                    rule=_is_super,
+                ),
+                _mk_item(
                     "Direito a 40 dias",
                     "ferias_40_dias",
                     rule=_is_super,

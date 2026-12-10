@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% block title %}Serviços do PAF — SIGDP{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+<style>
+  .srv-card { border-radius: 1rem; border: 1px solid rgba(0,0,0,.08); }
+  .srv-card.aberto { border-left: 6px solid #198754; }
+  .srv-card.fechado { border-left: 6px solid #dc3545; }
+  .srv-icone { font-size: 1.8rem; }
+</style>
+{% endblock %}
+{% block body %}
+<div class="container-fluid py-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <h3 class="fw-bold mb-1"><i class="bi bi-toggles me-2"></i>Serviços do PAF</h3>
+      <p class="text-muted small mb-0">
+        Abra e feche cada serviço do Plano Anual de Férias quando quiser. Ex.: feche a solicitação das
+        datas de usufruto, deixe alguns dias para os chefes validarem e depois feche a validação.
+        Você (super usuário) continua podendo lançar e validar mesmo com o serviço fechado.
+      </p>
+    </div>
+    <form method="get" action="{{ url_for('paf_servicos') }}" class="d-flex align-items-center gap-2">
+      <label class="small fw-bold text-secondary" for="anoSel">PAF do ano</label>
+      <select id="anoSel" name="ano" class="form-select form-select-sm" onchange="this.form.submit()" style="width:auto">
+        {% for a in anos %}
+        <option value="{{ a }}" {% if a == ano %}selected{% endif %}>{{ a }}</option>
+        {% endfor %}
+      </select>
+      <input type="number" name="ano" min="2000" max="2100" placeholder="Outro ano"
+             class="form-control form-control-sm" style="width:110px" form="formOutroAno">
+    </form>
+    <form id="formOutroAno" method="get" action="{{ url_for('paf_servicos') }}" class="d-none"></form>
+  </div>
+
+  <div class="row g-3 mb-3">
+    {% for s in servicos %}
+    <div class="col-12 col-lg-4">
+      <div class="card shadow-sm srv-card h-100 {{ 'aberto' if s.aberto else 'fechado' }}">
+        <div class="card-body d-flex flex-column">
+          <div class="d-flex justify-content-between align-items-start mb-2">
+            <i class="bi {{ s.icone }} srv-icone text-primary"></i>
+            {% if s.aberto %}
+              <span class="badge text-bg-success fs-6"><i class="bi bi-unlock-fill me-1"></i>ABERTO</span>
+            {% else %}
+              <span class="badge text-bg-danger fs-6"><i class="bi bi-lock-fill me-1"></i>FECHADO</span>
+            {% endif %}
+          </div>
+          <h5 class="fw-bold mb-1">{{ s.nome }}</h5>
+          <p class="small text-muted">{{ s.descricao }}</p>
+
+          <div class="small mb-3">
+            {% if s.aberto and s.fecha_em %}
+              <i class="bi bi-alarm me-1"></i>Fecha sozinho em <strong>{{ s.fecha_em.strftime('%d/%m/%Y às %H:%M') }}</strong>
+            {% elif s.aberto %}
+              <i class="bi bi-infinity me-1"></i>Aberto até você fechar.
+            {% elif s.prazo_vencido %}
+              <i class="bi bi-alarm me-1"></i>Fechou sozinho em {{ s.fecha_em.strftime('%d/%m/%Y às %H:%M') }}.
+            {% endif %}
+            {% if s.registro and s.registro.atualizado_em %}
+              <div class="text-muted mt-1">
+                Última mudança: {{ s.registro.atualizado_em.strftime('%d/%m/%Y %H:%M') }}
+                {% if s.registro.atualizado_por %}por {{ s.registro.atualizado_por.nome or s.registro.atualizado_por.email or ('usuário #' ~ s.registro.atualizado_por_user_id) }}{% endif %}
+              </div>
+            {% endif %}
+          </div>
+
+          <div class="mt-auto">
+            <form method="post" action="{{ url_for('paf_servicos_alterar') }}" class="mb-2">
+              <input type="hidden" name="ano" value="{{ ano }}">
+              <input type="hidden" name="servico" value="{{ s.codigo }}">
+              <input type="hidden" name="acao" value="abrir">
+              <label class="form-label small text-secondary mb-1">Fechar sozinho em (opcional)</label>
+              <div class="d-flex gap-2">
+                <input type="datetime-local" name="fecha_em" class="form-control form-control-sm"
+                       value="{{ s.fecha_em.strftime('%Y-%m-%dT%H:%M') if (s.aberto and s.fecha_em) else '' }}">
+                <button class="btn btn-sm btn-success text-nowrap">
+                  <i class="bi bi-unlock me-1"></i>{{ 'Salvar prazo' if s.aberto else 'Abrir' }}
+                </button>
+              </div>
+            </form>
+            {% if s.aberto %}
+            <form method="post" action="{{ url_for('paf_servicos_alterar') }}"
+                  onsubmit="return confirm('Fechar agora: {{ s.nome }} do PAF {{ ano }}?');">
+              <input type="hidden" name="ano" value="{{ ano }}">
+              <input type="hidden" name="servico" value="{{ s.codigo }}">
+              <input type="hidden" name="acao" value="fechar">
+              <button class="btn btn-sm btn-danger w-100"><i class="bi bi-lock me-1"></i>Fechar agora</button>
+            </form>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="card shadow-sm">
+    <div class="card-body">
+      <h6 class="fw-bold">Histórico do PAF {{ ano }}</h6>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead class="table-light"><tr><th>Quando</th><th>Serviço</th><th>Ação</th><th>Prazo</th><th>Quem</th></tr></thead>
+          <tbody>
+          {% for h in historico %}
+            <tr>
+              <td>{{ h.em.strftime('%d/%m/%Y %H:%M') }}</td>
+              <td>{{ nomes_servicos.get(h.servico, h.servico) }}</td>
+              <td>
+                {% if h.acao == 'abriu' %}<span class="badge text-bg-success">abriu</span>
+                {% elif h.acao == 'fechou' %}<span class="badge text-bg-danger">fechou</span>
+                {% else %}<span class="badge text-bg-secondary">mudou o prazo</span>{% endif %}
+              </td>
+              <td>{{ h.fecha_em.strftime('%d/%m/%Y %H:%M') if h.fecha_em else '—' }}</td>
+              <td>{{ (h.user.nome or h.user.email) if h.user else '—' }}</td>
+            </tr>
+          {% else %}
+            <tr><td colspan="5" class="text-muted small">Nenhuma mudança registrada para {{ ano }}.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
