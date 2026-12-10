@@ -122,10 +122,9 @@ MES_ABRE_PROXIMO_ANO_FERIAS_CHEFE = 12
 
 
 def anos_disponiveis_ferias_chefe() -> list[int]:
-    """Anos que o chefe pode escolher em /ferias-chefe: o vigente e o seguinte
-    (o seguinte é o das férias validadas no painel de usufruto do PAF)."""
-    vigente = paf_ano_vigente()
-    return [vigente, vigente + 1]
+    """Anos que /ferias-chefe mostra: só um. Em dezembro é o próximo ano (o
+    atual some); nos outros meses, o ano vigente."""
+    return [ano_padrao_ferias_chefe()]
 
 
 def ano_padrao_ferias_chefe() -> int:
