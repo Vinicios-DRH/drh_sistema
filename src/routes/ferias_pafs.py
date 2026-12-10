@@ -39,6 +39,8 @@ from src.services.paf_service import (
     MILITARES_40_DIAS_IDS,
     ANO_INICIO_REGRA_40,
     usuario_pode_salvar_apesar_da_excecao,
+    anos_disponiveis_ferias_chefe,
+    ano_padrao_ferias_chefe,
 )
 from src.authz import is_super_or_perm, can_ferias_bypass_janela
 
@@ -133,6 +135,11 @@ def exibir_ferias_chefe():
     lista_obms = Obm.query.filter(Obm.id.in_(
         sorted(permitidas))).order_by(Obm.sigla.asc()).all()
 
+    anos_disponiveis = anos_disponiveis_ferias_chefe()
+    ano = request.args.get("ano", type=int)
+    if ano not in anos_disponiveis:
+        ano = ano_padrao_ferias_chefe()
+
     return render_template(
         'ferias_chefe2.html',
         lista_obms=lista_obms,
@@ -140,7 +147,9 @@ def exibir_ferias_chefe():
         ano_regra_40=ANO_INICIO_REGRA_40,
         ano_atual=datetime.now().year,
         dia_atual=dia_atual,
-        ano_vigente=paf_ano_vigente(),
+        ano_vigente=ano,
+        anos_disponiveis=anos_disponiveis,
+        obm_id_inicial=request.args.get("obm_id", type=int),
     )
 
 
@@ -229,7 +238,7 @@ def exportar_pafs_obm(obm_id):
 @login_required
 @checar_ocupacao('DIRETOR', 'CHEFE', 'SUPER USER')
 def grafico_ferias(obm_id):
-    ferias_por_mes = contar_ferias_por_mes(obm_id)
+    ferias_por_mes = contar_ferias_por_mes(obm_id, request.args.get("ano", type=int))
     image_base64 = gerar_grafico_ferias_base64(ferias_por_mes)
     return Response(response=image_base64, status=200, mimetype='text/plain')
 

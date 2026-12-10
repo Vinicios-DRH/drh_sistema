@@ -231,7 +231,7 @@
       </div>
 
       <div class="d-flex gap-2 flex-wrap">
-        <a href="{{ url_for('exibir_ferias_chefe') }}" class="btn btn-outline-light btn-sm">
+        <a href="{{ url_for('exibir_ferias_chefe', ano=ano) }}" class="btn btn-outline-light btn-sm">
           <i class="bi bi-table me-1"></i> Tabela Geral da OBM
         </a>
         <a href="{{ url_for('paf.usufruto', ano=ano) }}" class="btn btn-outline-light btn-sm">
@@ -243,27 +243,27 @@
 
   <!-- Cards KPI (clicáveis para filtrar) -->
   <div class="chef-kpi-grid">
-    <a class="chef-kpi-card" href="{{ url_for('paf.chefia_usufruto', ano=ano, obm_id=obm_id_filtro, status='todos') }}">
+    <a class="chef-kpi-card" href="{{ url_for('paf.chefia_usufruto', ano=ano, obm_id=obm_id_filtro, status='todos', **filtros_url) }}">
       <div class="chef-kpi-val text-dark">{{ painel.kpi.total_efetivo }}</div>
       <div class="chef-kpi-lbl">Efetivo Total na(s) OBM(s)</div>
     </a>
 
-    <a class="chef-kpi-card" href="{{ url_for('paf.chefia_usufruto', ano=ano, obm_id=obm_id_filtro, status='pendente') }}">
+    <a class="chef-kpi-card" href="{{ url_for('paf.chefia_usufruto', ano=ano, obm_id=obm_id_filtro, status='pendente', **filtros_url) }}">
       <div class="chef-kpi-val text-warning">{{ painel.kpi.pendentes }}</div>
       <div class="chef-kpi-lbl">Aguardando Validação da Chefia</div>
     </a>
 
-    <a class="chef-kpi-card" href="{{ url_for('paf.chefia_usufruto', ano=ano, obm_id=obm_id_filtro, status='aprovado') }}">
+    <a class="chef-kpi-card" href="{{ url_for('paf.chefia_usufruto', ano=ano, obm_id=obm_id_filtro, status='aprovado', **filtros_url) }}">
       <div class="chef-kpi-val text-success">{{ painel.kpi.aprovados }}</div>
       <div class="chef-kpi-lbl">Validados pela Chefia</div>
     </a>
 
-    <a class="chef-kpi-card" href="{{ url_for('paf.chefia_usufruto', ano=ano, obm_id=obm_id_filtro, status='indeferido') }}">
+    <a class="chef-kpi-card" href="{{ url_for('paf.chefia_usufruto', ano=ano, obm_id=obm_id_filtro, status='indeferido', **filtros_url) }}">
       <div class="chef-kpi-val text-danger">{{ painel.kpi.indeferidos }}</div>
       <div class="chef-kpi-lbl">Indeferidos (Aguardando Correção)</div>
     </a>
 
-    <a class="chef-kpi-card" href="{{ url_for('paf.chefia_usufruto', ano=ano, obm_id=obm_id_filtro, status='nao_enviou') }}">
+    <a class="chef-kpi-card" href="{{ url_for('paf.chefia_usufruto', ano=ano, obm_id=obm_id_filtro, status='nao_enviou', **filtros_url) }}">
       <div class="chef-kpi-val text-secondary">{{ painel.kpi.nao_enviaram }}</div>
       <div class="chef-kpi-lbl">Ainda Não Enviaram Datas</div>
     </a>
@@ -344,6 +344,47 @@
         </select>
       </div>
 
+      {% set opf = painel.opcoes_filtro %}
+      <div class="col-6 col-md-3">
+        <label class="form-label small fw-bold text-secondary mb-1">Posto/Graduação</label>
+        <select name="posto_grad_id" class="form-select form-select-sm" onchange="this.form.submit()">
+          <option value="">Todos</option>
+          {% for pid, sigla in opf.postos %}
+          <option value="{{ pid }}" {% if filtros_efetivo.posto_grad_id == pid %}selected{% endif %}>{{ sigla }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="col-6 col-md-2">
+        <label class="form-label small fw-bold text-secondary mb-1">Quadro</label>
+        <select name="quadro_id" class="form-select form-select-sm" onchange="this.form.submit()">
+          <option value="">Todos</option>
+          {% for qid, sigla in opf.quadros %}
+          <option value="{{ qid }}" {% if filtros_efetivo.quadro_id == qid %}selected{% endif %}>{{ sigla }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="col-6 col-md-2">
+        <label class="form-label small fw-bold text-secondary mb-1">Situação</label>
+        <select name="situacao" class="form-select form-select-sm" onchange="this.form.submit()">
+          <option value="">Todas</option>
+          {% for sit in opf.situacoes %}
+          <option value="{{ sit }}" {% if filtros_efetivo.situacao == sit %}selected{% endif %}>{{ sit }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="col-6 col-md-2">
+        <label class="form-label small fw-bold text-secondary mb-1">Função</label>
+        <select name="funcao_id" class="form-select form-select-sm" onchange="this.form.submit()">
+          <option value="">Todas</option>
+          {% for fid, nome in opf.funcoes %}
+          <option value="{{ fid }}" {% if filtros_efetivo.funcao_id == fid %}selected{% endif %}>{{ nome }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
       <div class="col-12 col-md-3">
         <label class="form-label small fw-bold text-secondary mb-1">Status da Solicitação</label>
         <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
@@ -355,7 +396,7 @@
         </select>
       </div>
 
-      <div class="col-12 col-md-4">
+      <div class="col-12 col-md-7">
         <label class="form-label small fw-bold text-secondary mb-1">Buscar militar (Nome, Guerra ou Matrícula)</label>
         <input type="text" name="q" value="{{ busca }}" class="form-control form-control-sm"
           placeholder="Digite o nome ou matrícula...">
@@ -365,7 +406,7 @@
         <button type="submit" class="btn btn-primary btn-sm flex-grow-1">
           <i class="bi bi-funnel-fill me-1"></i> Filtrar
         </button>
-        {% if obm_id_filtro or status_filtro != 'todos' or busca %}
+        {% if obm_id_filtro or status_filtro != 'todos' or busca or filtros_url %}
         <a href="{{ url_for('paf.chefia_usufruto', ano=ano) }}" class="btn btn-outline-secondary btn-sm">Limpar</a>
         {% endif %}
       </div>
@@ -510,7 +551,7 @@
 
     {% set pg = painel.paginacao %}
     {% macro url_pagina(n, pp) -%}
-      {{ url_for('paf.chefia_usufruto', ano=ano, obm_id=obm_id_filtro, status=status_filtro, q=busca or None, pagina=n, por_pagina=pp) }}
+      {{ url_for('paf.chefia_usufruto', ano=ano, obm_id=obm_id_filtro, status=status_filtro, q=busca or None, pagina=n, por_pagina=pp, **filtros_url) }}
     {%- endmacro %}
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3">
       <div class="small text-secondary">

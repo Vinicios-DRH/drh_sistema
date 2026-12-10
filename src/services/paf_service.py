@@ -114,6 +114,30 @@ def paf_ano_vigente() -> int:
     return current_app.config.get('PAF_ANO_VIGENTE') or datetime.now(ZoneInfo('America/Manaus')).year
 
 
+# Mês em que a tela da chefia (/ferias-chefe) já abre no ano seguinte: em
+# dezembro o chefe passa a ver e ajustar as férias do próximo ano (as que ele
+# validou no painel de usufruto do PAF). A janela de alteração (dia 10 a 20)
+# continua a mesma.
+MES_ABRE_PROXIMO_ANO_FERIAS_CHEFE = 12
+
+
+def anos_disponiveis_ferias_chefe() -> list[int]:
+    """Anos que o chefe pode escolher em /ferias-chefe: o vigente e o seguinte
+    (o seguinte é o das férias validadas no painel de usufruto do PAF)."""
+    vigente = paf_ano_vigente()
+    return [vigente, vigente + 1]
+
+
+def ano_padrao_ferias_chefe() -> int:
+    """Ano que /ferias-chefe abre quando nenhum é escolhido: em dezembro já é
+    o próximo ano; nos outros meses, o ano vigente."""
+    hoje = datetime.now(ZoneInfo('America/Manaus'))
+    vigente = paf_ano_vigente()
+    if hoje.month >= MES_ABRE_PROXIMO_ANO_FERIAS_CHEFE and vigente <= hoje.year:
+        return vigente + 1
+    return vigente
+
+
 def parse_date(date_string):
     try:
         return datetime.strptime(date_string, '%Y-%m-%d').date()
@@ -649,13 +673,17 @@ def gerar_planilha_pafs_obm(obm: Obm, ano: int, militares_pafs) -> BytesIO:
 OBMS_ADICIONAIS_GRAFICO_FERIAS = [16, 17, 18, 19, 20, 21, 22, 23, 24, 25]
 
 
-def contar_ferias_por_mes(obm_id: int) -> dict:
-    """Conta, entre os 3 períodos de férias do PAF (sem filtro de ano — soma
-    todos os PAFs do militar), quantos militares têm férias marcadas em cada
-    mês. A OBM 16 agrega também um conjunto fixo de OBMs subordinadas."""
+def contar_ferias_por_mes(obm_id: int, ano: int | None = None) -> dict:
+    """Conta, entre os 3 períodos de férias do PAF, quantos militares têm
+    férias marcadas em cada mês. Com `ano`, só o PAF daquele ano; sem ele soma
+    todos os PAFs do militar. A OBM 16 agrega também um conjunto fixo de OBMs
+    subordinadas."""
+    cond_paf = Paf.militar_id == Militar.id
+    if ano:
+        cond_paf = and_(cond_paf, Paf.ano_referencia == ano)
     militares = (
         database.session.query(Militar, Paf)
-        .outerjoin(Paf, Paf.militar_id == Militar.id)
+        .outerjoin(Paf, cond_paf)
         .join(MilitarObmFuncao, Militar.id == MilitarObmFuncao.militar_id)
         .filter(
             (MilitarObmFuncao.obm_id == obm_id) |

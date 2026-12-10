@@ -621,8 +621,15 @@ def chefia_usufruto():
     por_pagina = request.args.get("por_pagina", type=int) or 25
     if por_pagina not in OPCOES_POR_PAGINA_CHEFIA:
         por_pagina = 25
+    filtros_efetivo = {
+        "posto_grad_id": request.args.get("posto_grad_id", type=int),
+        "quadro_id": request.args.get("quadro_id", type=int),
+        "situacao": (request.args.get("situacao") or "").strip().upper(),
+        "funcao_id": request.args.get("funcao_id", type=int),
+    }
 
     painel = consultar_painel_chefia_usufruto(
+        **filtros_efetivo,
         user=current_user,
         ano=ano,
         obm_id_filtro=obm_id,
@@ -641,6 +648,9 @@ def chefia_usufruto():
         painel=painel,
         meses_pt=MESES_PT,
         opcoes_por_pagina=OPCOES_POR_PAGINA_CHEFIA,
+        filtros_efetivo=filtros_efetivo,
+        # mantém os filtros do efetivo nos links (KPIs, paginação, limpar)
+        filtros_url={k: v for k, v in filtros_efetivo.items() if v},
     )
 
 

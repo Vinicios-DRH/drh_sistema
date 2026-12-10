@@ -24,6 +24,7 @@ from src import database
 from src.authz import is_super
 from src.decorators.control import obms_permitidas_para_usuario
 from src.models import (
+    Funcao,
     Militar,
     MilitarObmFuncao,
     NovoPaf,
@@ -31,6 +32,7 @@ from src.models import (
     Paf,
     PafFeriasPlano,
     PostoGrad,
+    Quadro,
     User,
     now_manaus_naive,
 )
@@ -560,6 +562,12 @@ def avaliar_plano_usufruto_chefia(
     return plano
 
 
+def _situacao_normalizada(militar: Militar) -> str:
+    """Situação do militar para o filtro da chefia: a da ficha do SIGDP e, se
+    vazia, a do SIGA (PRONTO, AGREGADO...)."""
+    return (militar.situacao or militar.situacao_siga or "").strip().upper()
+
+
 def _montar_paginacao(total: int, pagina: int, por_pagina: int) -> dict:
     por_pagina = max(1, int(por_pagina or 25))
     total_paginas = max(1, -(-total // por_pagina))
@@ -587,6 +595,10 @@ def consultar_painel_chefia_usufruto(
     busca: str = "",
     pagina: int = 1,
     por_pagina: int = 25,
+    posto_grad_id: int | None = None,
+    quadro_id: int | None = None,
+    situacao: str = "",
+    funcao_id: int | None = None,
 ) -> dict:
     """Retorna a lista de militares do efetivo da chefia, seus status de
     solicitação de usufruto, KPIs e dados para os gráficos mensais de férias.
@@ -607,6 +619,7 @@ def consultar_painel_chefia_usufruto(
         return {
             "ano": ano,
             "obms_disponiveis": [],
+            "opcoes_filtro": {"postos": [], "quadros": [], "situacoes": [], "funcoes": []},
             "itens": [],
             "paginacao": _montar_paginacao(0, 1, por_pagina),
             "kpi": {"total_efetivo": 0, "pendentes": 0, "aprovados": 0, "indeferidos": 0, "nao_enviaram": 0},
@@ -619,10 +632,20 @@ def consultar_painel_chefia_usufruto(
 
     # Militares ativos lotados nas OBMs selecionadas
     vinculos = (
-        database.session.query(Militar, PostoGrad.sigla.label("pg_sigla"), Obm.id.label("obm_id"), Obm.sigla.label("obm_sigla"))
+        database.session.query(
+            Militar,
+            PostoGrad.sigla.label("pg_sigla"),
+            Obm.id.label("obm_id"),
+            Obm.sigla.label("obm_sigla"),
+            Quadro.quadro.label("quadro_sigla"),
+            MilitarObmFuncao.funcao_id.label("funcao_id"),
+            Funcao.ocupacao.label("funcao_nome"),
+        )
         .join(MilitarObmFuncao, and_(MilitarObmFuncao.militar_id == Militar.id, MilitarObmFuncao.data_fim.is_(None)))
         .join(Obm, Obm.id == MilitarObmFuncao.obm_id)
         .outerjoin(PostoGrad, PostoGrad.id == Militar.posto_grad_id)
+        .outerjoin(Quadro, Quadro.id == Militar.quadro_id)
+        .outerjoin(Funcao, Funcao.id == MilitarObmFuncao.funcao_id)
         .filter(
             Militar.inativo.is_(False),
             MilitarObmFuncao.obm_id.in_(obm_ids_ativos),
@@ -632,17 +655,54 @@ def consultar_painel_chefia_usufruto(
     )
 
     militares_map: dict[int, dict] = {}
-    for m, pg_sigla, oid, osigla in vinculos:
+    opc_postos: dict[int, str] = {}
+    opc_quadros: dict[int, str] = {}
+    opc_funcoes: dict[int, str] = {}
+    opc_situacoes: set[str] = set()
+    for m, pg_sigla, oid, osigla, quadro_sigla, fid, fnome in vinculos:
+        if m.posto_grad_id:
+            opc_postos[m.posto_grad_id] = pg_sigla or f"#{m.posto_grad_id}"
+        if m.quadro_id:
+            opc_quadros[m.quadro_id] = quadro_sigla or f"#{m.quadro_id}"
+        if fid:
+            opc_funcoes[fid] = fnome or f"#{fid}"
+        sit = _situacao_normalizada(m)
+        if sit:
+            opc_situacoes.add(sit)
+
         if m.id not in militares_map:
             militares_map[m.id] = {
                 "militar": m,
                 "pg_sigla": pg_sigla or "—",
                 "obm_id": oid,
                 "obm_siglas": [osigla],
+                "funcao_ids": {fid} if fid else set(),
             }
         else:
             if osigla not in militares_map[m.id]["obm_siglas"]:
                 militares_map[m.id]["obm_siglas"].append(osigla)
+            if fid:
+                militares_map[m.id]["funcao_ids"].add(fid)
+
+    # Filtros do efetivo (posto/graduação, quadro, situação, função): valem
+    # para a lista, os KPIs e o gráfico. As opções vêm do efetivo das OBMs.
+    situacao_filtro = (situacao or "").strip().upper()
+    if posto_grad_id or quadro_id or situacao_filtro or funcao_id:
+        militares_map = {
+            mid: info for mid, info in militares_map.items()
+            if (not posto_grad_id or info["militar"].posto_grad_id == posto_grad_id)
+            and (not quadro_id or info["militar"].quadro_id == quadro_id)
+            and (not situacao_filtro or _situacao_normalizada(info["militar"]) == situacao_filtro)
+            and (not funcao_id or funcao_id in info["funcao_ids"])
+        }
+
+    opcoes_filtro = {
+        # postos na ordem hierárquica (id do posto/graduação)
+        "postos": sorted(opc_postos.items(), key=lambda kv: kv[0]),
+        "quadros": sorted(opc_quadros.items(), key=lambda kv: kv[1]),
+        "situacoes": sorted(opc_situacoes),
+        "funcoes": sorted(opc_funcoes.items(), key=lambda kv: kv[1]),
+    }
 
     militar_ids = list(militares_map.keys())
 
@@ -805,6 +865,7 @@ def consultar_painel_chefia_usufruto(
     return {
         "ano": ano,
         "obms_disponiveis": obms_disponiveis,
+        "opcoes_filtro": opcoes_filtro,
         "itens": itens_completos,
         "paginacao": paginacao,
         "kpi": kpi,
