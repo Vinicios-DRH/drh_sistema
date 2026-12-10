@@ -241,6 +241,14 @@
     </div>
   </div>
 
+  {% if validacao_fechada %}
+  <div class="alert alert-secondary rounded-4 shadow-sm mb-3">
+    <i class="bi bi-lock-fill me-1"></i>
+    <strong>A validação da chefia do PAF {{ ano }} está fechada.</strong>
+    {% if super_user %}Fechada para os chefes; você, super usuário, ainda pode validar.{% else %}Você pode consultar, mas não pode validar, alterar nem indeferir agora.{% endif %}
+  </div>
+  {% endif %}
+
   <!-- Cards KPI (clicáveis para filtrar) -->
   <div class="chef-kpi-grid">
     <a class="chef-kpi-card" href="{{ url_for('paf.chefia_usufruto', ano=ano, obm_id=obm_id_filtro, status='todos', **filtros_url) }}">
@@ -504,7 +512,9 @@
               {% endif %}
             </td>
             <td class="text-end">
-              {% if pl %}
+              {% if pl and validacao_fechada and not super_user %}
+              <span class="text-muted small"><i class="bi bi-lock-fill"></i> Validação fechada</span>
+              {% elif pl %}
               <div class="d-inline-flex gap-1">
                 {% if item.cat_status != 'aprovado' %}
                 <form method="POST" action="{{ url_for('paf.avaliar_usufruto_chefia', plano_id=pl.id) }}" class="d-inline">

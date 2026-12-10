@@ -89,14 +89,15 @@ def conta_envia_paf(user) -> bool:
 #   use um frozenset de siglas, ex.: frozenset({"CEL", "TC", "MAJ"}).
 PAF_POSTOS_LIBERADOS: Optional[frozenset] = None
 
-# Período de solicitação do PAF. False = ninguém envia PAF novo (quem já enviou
-# continua vendo "Minhas Solicitações" e pode corrigir um PAF reprovado pela DP).
-# Para reabrir, troque para True.
-PAF_SOLICITACAO_ABERTA = False
+# Período de solicitação do PAF (escolha dos meses de pagamento): aberto e
+# fechado pelo super usuário em /paf/servicos (serviço "pagamento" do ano).
+# Fechado = ninguém envia PAF novo (quem já enviou continua vendo "Minhas
+# Solicitações" e pode corrigir um PAF reprovado pela DP).
 
 
-def pode_enviar_paf(user, militar) -> bool:
-    if not PAF_SOLICITACAO_ABERTA:
+def pode_enviar_paf(user, militar, ano: Optional[int] = None) -> bool:
+    from src.services.paf_servicos_service import SERVICO_PAGAMENTO, servico_paf_aberto
+    if not servico_paf_aberto(SERVICO_PAGAMENTO, ano):
         return False
     if not user or not militar:
         return False

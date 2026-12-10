@@ -1855,6 +1855,44 @@ class Ferias40Dias(database.Model):
     removido_por = database.relationship('User', foreign_keys=[removido_por_user_id])
 
 
+class PafServico(database.Model):
+    """Abre/fecha os serviços do PAF de um ano de referência, sem mexer no
+    código. Serviços: `pagamento` (escolha dos meses de pagamento),
+    `usufruto` (militar envia as datas) e `validacao` (chefia valida).
+    Mantido pelo super usuário em /paf/servicos. Sem linha = fechado.
+    `fecha_em` (opcional) fecha sozinho na data/hora marcada (horário de Manaus)."""
+    __tablename__ = "sigdp_paf_servico"
+    __table_args__ = (
+        database.UniqueConstraint('ano_referencia', 'servico', name='uq_paf_servico_ano'),
+    )
+
+    id = database.Column(database.Integer, primary_key=True)
+    ano_referencia = database.Column(database.Integer, nullable=False)
+    servico = database.Column(database.String(20), nullable=False)
+    aberto = database.Column(database.Boolean, nullable=False, default=False, server_default=text("0"))
+    fecha_em = database.Column(database.DateTime, nullable=True)
+    atualizado_por_user_id = database.Column(
+        database.Integer, database.ForeignKey('sigdp_user.id'), nullable=True)
+    atualizado_em = database.Column(database.DateTime, nullable=True)
+
+    atualizado_por = database.relationship('User', foreign_keys=[atualizado_por_user_id])
+
+
+class PafServicoHistorico(database.Model):
+    """Quem abriu/fechou cada serviço do PAF e quando (nada é apagado)."""
+    __tablename__ = "sigdp_paf_servico_historico"
+
+    id = database.Column(database.Integer, primary_key=True)
+    ano_referencia = database.Column(database.Integer, nullable=False, index=True)
+    servico = database.Column(database.String(20), nullable=False)
+    acao = database.Column(database.String(20), nullable=False)  # abriu / fechou / prazo
+    fecha_em = database.Column(database.DateTime, nullable=True)
+    user_id = database.Column(database.Integer, database.ForeignKey('sigdp_user.id'), nullable=True)
+    em = database.Column(database.DateTime, nullable=False, default=now_manaus_naive)
+
+    user = database.relationship('User', foreign_keys=[user_id])
+
+
 class PafFeriasPlano(database.Model):
     __tablename__ = 'sigdp_paf_ferias_plano'
 

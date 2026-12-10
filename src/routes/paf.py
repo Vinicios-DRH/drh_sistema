@@ -9,7 +9,6 @@ from src.authz import is_super
 from src.formatar_cpf import get_militar_por_user
 from src.services.paf_service import (
     MILITARES_40_DIAS_IDS,
-    PAF_SOLICITACAO_ABERTA,
     calcular_direito_dias_ferias,
     conta_envia_paf,
     pode_enviar_paf,
@@ -26,6 +25,12 @@ from src.services.paf_usufruto_service import (
     obter_paf_e_plano_do_militar,
     usuario_eh_chefe_ou_gestor_paf,
     validar_e_salvar_plano_usufruto,
+)
+from src.services.paf_servicos_service import (
+    SERVICO_PAGAMENTO,
+    SERVICO_USUFRUTO,
+    SERVICO_VALIDACAO,
+    servico_paf_aberto,
 )
 from src.models import MilitarObmFuncao, NovoPaf, Obm, PafCapacidade, Militar, PafFeriasPlano, PostoGrad, User
 from src.utils.utils import registrar_log_download
@@ -352,13 +357,13 @@ def novo():
         .exists()
     ).scalar()
 
-    if ja_tem or not PAF_SOLICITACAO_ABERTA:
+    if ja_tem or not servico_paf_aberto(SERVICO_PAGAMENTO, ano):
         # Quando o mês de pagamento já foi enviado (ou a fase de mês de pagamento
         # já encerrou), direciona direto para a solicitação das datas de usufruto!
         return redirect(url_for("paf.usufruto", ano=ano))
 
     # conta ATUALIZACAO CADASTRAL ou de comando + posto liberado na etapa atual; vale pro GET e pro POST
-    if not pode_enviar_paf(current_user, militar):
+    if not pode_enviar_paf(current_user, militar, ano):
         if not conta_envia_paf(current_user):
             flash("O PAF deve ser enviado pela sua conta pessoal (Atualização Cadastral) "
                   "ou pela conta de chefe/diretor/comandante.", "warning")
@@ -445,7 +450,7 @@ def minhas():
         pode_editar_plano=pode_editar_plano,
         ano=ano,
         militar=militar,
-        solicitacao_aberta=pode_enviar_paf(current_user, militar),
+        solicitacao_aberta=pode_enviar_paf(current_user, militar, ano),
     )
 
 
@@ -517,8 +522,15 @@ def usufruto():
     else:
         pode_editar = militar_pode_editar_plano(plano)
     modalidade_atual = detectar_modalidade_plano(plano, direito_dias)
+    # Serviço fechado pelo super usuário em /paf/servicos: o militar só vê.
+    usufruto_fechado = not servico_paf_aberto(SERVICO_USUFRUTO, ano)
+    if usufruto_fechado and not super_user:
+        pode_editar = False
 
     if request.method == "POST":
+        if usufruto_fechado and not super_user:
+            flash(f"A solicitação das datas de usufruto do PAF {ano} está fechada.", "warning")
+            return redirect(url_for("paf.usufruto", ano=ano))
         destino_ok = (url_for("paf.usufruto", ano=ano, militar_id=militar.id) if em_nome_de_outro
                       else url_for("paf.minhas", ano=ano))
         if not pode_editar:
@@ -598,6 +610,7 @@ def usufruto():
         em_nome_de_outro=em_nome_de_outro,
         busca=busca,
         resultados_busca=resultados_busca,
+        usufruto_fechado=usufruto_fechado,
     )
 
 
@@ -649,6 +662,8 @@ def chefia_usufruto():
         meses_pt=MESES_PT,
         opcoes_por_pagina=OPCOES_POR_PAGINA_CHEFIA,
         filtros_efetivo=filtros_efetivo,
+        validacao_fechada=not servico_paf_aberto(SERVICO_VALIDACAO, ano),
+        super_user=is_super(),
         # mantém os filtros do efetivo nos links (KPIs, paginação, limpar)
         filtros_url={k: v for k, v in filtros_efetivo.items() if v},
     )
@@ -663,6 +678,11 @@ def avaliar_usufruto_chefia(plano_id: int):
 
     acao = (request.form.get("acao") or "").strip().lower()
     motivo = (request.form.get("motivo") or "").strip()
+
+    plano_alvo = database.session.get(PafFeriasPlano, plano_id)
+    if plano_alvo and not is_super() and not servico_paf_aberto(SERVICO_VALIDACAO, plano_alvo.ano_referencia):
+        flash(f"A validação da chefia do PAF {plano_alvo.ano_referencia} está fechada.", "warning")
+        return redirect(request.referrer or url_for("paf.chefia_usufruto"))
 
     periodos_input = []
     for idx in (1, 2, 3):
