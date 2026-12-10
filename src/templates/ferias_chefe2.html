@@ -180,7 +180,7 @@
 
   .paf-toolbar {
     display: grid;
-    grid-template-columns: minmax(280px, 1fr) auto;
+    grid-template-columns: minmax(280px, 1fr) minmax(160px, auto) auto;
     gap: 1rem;
     align-items: end;
     padding: 1rem;
@@ -627,6 +627,20 @@
               {% for obm in lista_obms %}
               <option value="{{ obm.id }}">
                 {{ obm.sigla }}
+              </option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div>
+            <label class="paf-field-label" for="anoSelect">
+              Ano das férias
+            </label>
+
+            <select id="anoSelect" class="form-select paf-select">
+              {% for a in anos_disponiveis %}
+              <option value="{{ a }}" {% if a == ano_vigente %}selected{% endif %}>
+                {{ a }}{% if a > ano_atual %} (próximo ano){% endif %}
               </option>
               {% endfor %}
             </select>
@@ -1224,13 +1238,31 @@
         .catch(() => { alvo.innerHTML = '<div class="alert alert-danger mx-3 mt-3">Falha ao carregar a tabela.</div>'; });
     });
 
+    // Troca o ano recarregando a tela (ANO_ATUAL é usado nas validações),
+    // mantendo a OBM escolhida.
+    document.getElementById('anoSelect').addEventListener('change', function () {
+      const params = new URLSearchParams({ ano: this.value });
+      const obmId = document.getElementById('obmSelect').value;
+      if (obmId) params.set('obm_id', obmId);
+      window.location.search = params.toString();
+    });
+
+    (function () {
+      const obmInicial = {{ (obm_id_inicial or '') | tojson }};
+      const sel = document.getElementById('obmSelect');
+      if (obmInicial && sel.querySelector(`option[value="${obmInicial}"]`)) {
+        sel.value = String(obmInicial);
+        sel.dispatchEvent(new Event('change'));
+      }
+    })();
+
     document.getElementById('btnGrafico').addEventListener('click', function () {
       const obmId = document.getElementById('obmSelect').value;
       if (!obmId) return;
       const body = document.getElementById('graficoBody');
       body.innerHTML = `<div class="spinner-border text-primary" role="status"></div><p class="mt-3 fw-medium">Processando relatório visual...</p>`;
 
-      fetch(`${BASE_URL}/grafico-ferias/${obmId}`)
+      fetch(`${BASE_URL}/grafico-ferias/${obmId}?ano=${ANO_ATUAL}`)
         .then(r => r.text())
         .then(data => {
           const img = document.createElement('img');
