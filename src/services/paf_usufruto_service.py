@@ -153,6 +153,30 @@ def detectar_modalidade_plano(plano: PafFeriasPlano | None, direito_dias: int) -
     return "30"
 
 
+def modalidade_gravada_plano(plano: PafFeriasPlano | None) -> str:
+    """Parcelamento que está GRAVADO no pedido (ex.: "30", "20-20"), pelos dias
+    de cada período. Para mostrar na tela: não deduz nada do direito atual."""
+    if not plano:
+        return "—"
+    partes = [
+        str(int(q))
+        for q in (plano.qtd_dias_p1, plano.qtd_dias_p2, plano.qtd_dias_p3)
+        if q and int(q) > 0
+    ]
+    return "-".join(partes) or "—"
+
+
+def plano_com_direito_desatualizado(plano: PafFeriasPlano | None, direito_dias: int) -> bool:
+    """O pedido foi feito com um direito diferente do atual. Acontece quando o
+    militar entra (ou sai) da lista dos 40 dias (raio-X) depois de enviar as
+    datas: o pedido ficou com 30 dias e ele agora tem 40, ou o contrário."""
+    if not plano:
+        return False
+    gravado = int(plano.direito_total_dias or 30)
+    soma = sum(int(q or 0) for q in (plano.qtd_dias_p1, plano.qtd_dias_p2, plano.qtd_dias_p3))
+    return gravado != direito_dias or (soma > 0 and soma != direito_dias)
+
+
 def obter_paf_e_plano_do_militar(militar_id: int, ano: int | None = None):
     garantir_colunas_paf_ferias_plano()
     ano = ano or ano_usufruto_padrao()
@@ -168,6 +192,15 @@ def obter_paf_e_plano_do_militar(militar_id: int, ano: int | None = None):
         .first()
     )
     return novo_paf, plano
+
+
+def plano_pode_ser_refeito(plano: PafFeriasPlano | None, direito_dias: int) -> bool:
+    """Pedido feito com o direito errado (ex.: 30 dias para quem tem 40) e ainda
+    não homologado pela DP: o militar pode refazer, mesmo já decidido."""
+    return (
+        plano_com_direito_desatualizado(plano, direito_dias)
+        and (plano.status or "").strip().lower() != "validado"
+    )
 
 
 def militar_pode_editar_plano(plano: PafFeriasPlano | None) -> bool:
@@ -323,7 +356,8 @@ def validar_e_salvar_plano_usufruto(
     if lancado_por_super:
         if plano_existente and (plano_existente.status or "").strip().lower() == "validado":
             raise ValueError("Essas férias já foram homologadas pela DP. A alteração agora é feita no SIGA.")
-    elif plano_existente and not militar_pode_editar_plano(plano_existente):
+    elif (plano_existente and not militar_pode_editar_plano(plano_existente)
+          and not plano_pode_ser_refeito(plano_existente, direito)):
         raise ValueError(
             "Sua solicitação já foi decidida pela chefia. Se precisar mudar o período, fale com o seu chefe: "
             "é ele quem indica a nova data no sistema."
@@ -486,7 +520,11 @@ def _alterar_periodos_pela_chefia(plano, chefe_user, motivo, modalidade, periodo
     if getattr(chefe_user, "militar_id", None) and chefe_user.militar_id == plano.militar_id:
         raise PermissionError("Você não pode alterar as suas próprias férias.")
 
-    direito = plano.direito_total_dias if plano.direito_total_dias in (30, 40) else 30
+    # Direito ATUAL do militar (não o gravado no pedido): se ele entrou na lista
+    # dos 40 dias depois de enviar, a chefia já corrige para 20 + 20.
+    militar = database.session.get(Militar, plano.militar_id)
+    direito = calcular_direito_dias_ferias(militar) if militar else (
+        plano.direito_total_dias if plano.direito_total_dias in (30, 40) else 30)
     _, novos = validar_periodos_usufruto(
         direito=direito, ano=plano.ano_referencia, modalidade=modalidade or "", periodos_input=periodos_input
     )
@@ -499,8 +537,10 @@ def _alterar_periodos_pela_chefia(plano, chefe_user, motivo, modalidade, periodo
         setattr(plano, f"fim_p{n}", p["fim"] if p else None)
         setattr(plano, f"mes_usufruto_p{n}", p["mes_usufruto"] if p else None)
 
+    direito_mudou = plano.direito_total_dias != direito
+    plano.direito_total_dias = direito
     depois = _resumo_periodos(plano)
-    if depois == antes:
+    if depois == antes and not direito_mudou:
         raise ValueError("Os períodos informados são iguais aos que o militar pediu. Use Validar, ou mude as datas.")
 
     agora = now_manaus_naive()
@@ -538,6 +578,14 @@ def avaliar_plano_usufruto_chefia(
     agora = now_manaus_naive()
 
     if acao in ("aprovar", "validar"):
+        militar = database.session.get(Militar, plano.militar_id)
+        direito = calcular_direito_dias_ferias(militar) if militar else plano.direito_total_dias
+        if plano_com_direito_desatualizado(plano, direito):
+            raise ValueError(
+                f"Esse pedido foi feito com {plano.direito_total_dias or 30} dias, mas o militar tem direito a "
+                f"{direito} dias{' (20 + 20, um período em cada semestre)' if direito == 40 else ''}. "
+                "Use \"Alterar período\" para lançar as datas certas, ou peça ao militar para reenviar."
+            )
         plano.status = "aprovado_chefe"
         plano.motivo_indeferimento = None
         plano.avaliado_por_user_id = chefe_user.id
@@ -854,6 +902,8 @@ def consultar_painel_chefia_usufruto(
                 "plano": pl,
                 "cat_status": leve["cat_status"],
                 "modalidade": detectar_modalidade_plano(pl, direito_militar) if pl else "—",
+                "modalidade_gravada": modalidade_gravada_plano(pl),
+                "plano_desatualizado": plano_com_direito_desatualizado(pl, direito_militar),
             }
         )
 

@@ -22,6 +22,7 @@ from src.services.paf_usufruto_service import (
     detectar_modalidade_plano,
     garantir_colunas_paf_ferias_plano,
     militar_pode_editar_plano,
+    plano_pode_ser_refeito,
     obter_paf_e_plano_do_militar,
     usuario_eh_chefe_ou_gestor_paf,
     validar_e_salvar_plano_usufruto,
@@ -440,7 +441,7 @@ def minhas():
 
     _, plano = obter_paf_e_plano_do_militar(militar.id, ano)
     direito_dias = calcular_direito_dias_ferias(militar)
-    pode_editar_plano = militar_pode_editar_plano(plano)
+    pode_editar_plano = militar_pode_editar_plano(plano) or plano_pode_ser_refeito(plano, direito_dias)
 
     return render_template(
         "paf/paf_minhas.html",
@@ -520,7 +521,8 @@ def usufruto():
     if em_nome_de_outro:
         pode_editar = not (plano and (plano.status or "").strip().lower() == "validado")
     else:
-        pode_editar = militar_pode_editar_plano(plano)
+        # pedido feito com o direito errado (ex.: 30 dias e ele tem 40): pode refazer
+        pode_editar = militar_pode_editar_plano(plano) or plano_pode_ser_refeito(plano, direito_dias)
     modalidade_atual = detectar_modalidade_plano(plano, direito_dias)
     # Serviço fechado pelo super usuário em /paf/servicos: o militar só vê.
     usufruto_fechado = not servico_paf_aberto(SERVICO_USUFRUTO, ano)
@@ -743,7 +745,7 @@ def chefia_usufruto_excel():
         linha.update({
             "Status": _STATUS_CHEFIA_LABEL.get(it["cat_status"], it["cat_status"]),
             "Direito (dias)": it["direito_dias"],
-            "Modalidade": it["modalidade"],
+            "Modalidade": it["modalidade_gravada"] if it["plano"] else "—",
             "Mês de pagamento": it["mes_pagamento_nome"] if it["mes_pagamento_nome"] != "—" else "",
             "Pagamento homologado": "Sim" if it["mes_pagamento_homologado"] else "Não",
         })

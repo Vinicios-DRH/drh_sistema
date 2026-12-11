@@ -463,8 +463,15 @@
             <td>
               {% if pl %}
               <span class="badge bg-primary bg-opacity-10 text-primary border border-primary">
-                {{ item.modalidade }} ({{ pl.direito_total_dias }}d)
+                {{ item.modalidade_gravada }} ({{ pl.direito_total_dias }}d)
               </span>
+              {% if item.plano_desatualizado %}
+              <div class="small text-danger fw-bold mt-1" style="max-width: 230px;">
+                <i class="bi bi-exclamation-triangle-fill me-1"></i>Pedido feito com {{ pl.direito_total_dias or 30 }} dias,
+                mas o militar tem direito a {{ item.direito_dias }}{% if item.direito_dias == 40 %} (20 + 20){% endif %}.
+                {% if pl.status != 'validado' %}Use "Alterar período" ou peça para ele reenviar.{% endif %}
+              </div>
+              {% endif %}
               {% else %}
               <span class="text-muted small">—</span>
               {% endif %}
@@ -521,7 +528,7 @@
               <span class="text-muted small"><i class="bi bi-lock-fill"></i> Validação fechada</span>
               {% elif pl %}
               <div class="d-inline-flex gap-1">
-                {% if item.cat_status != 'aprovado' %}
+                {% if item.cat_status != 'aprovado' and not item.plano_desatualizado %}
                 <form method="POST" action="{{ url_for('paf.avaliar_usufruto_chefia', plano_id=pl.id) }}" class="d-inline">
                   <input type="hidden" name="acao" value="aprovar">
                   <button type="submit" class="btn btn-sm btn-success fw-bold" title="Validar datas de usufruto">
@@ -534,7 +541,7 @@
                 <button type="button" class="btn btn-sm btn-outline-primary"
                   title="Mudar o período para a continuidade do serviço da OBM"
                   data-plano="{{ pl.id }}" data-nome="{{ item.pg_sigla }} {{ m.nome_completo }}"
-                  data-direito="{{ pl.direito_total_dias }}" data-modalidade="{{ item.modalidade }}"
+                  data-direito="{{ item.direito_dias }}" data-modalidade="{{ item.modalidade }}"
                   data-ano="{{ ano }}"
                   data-inicio1="{{ pl.inicio_p1.isoformat() if pl.inicio_p1 else '' }}"
                   data-inicio2="{{ pl.inicio_p2.isoformat() if pl.inicio_p2 else '' }}"
