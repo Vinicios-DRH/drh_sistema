@@ -496,7 +496,7 @@
                 {% endif %}
                 {% if pl.alterado_pela_chefia %}
                 <div class="small text-primary mt-1">
-                  <i class="bi bi-pencil-square me-1"></i><b>Alterado pela chefia:</b> {{ pl.motivo_alteracao }}
+                  <i class="bi bi-pencil-square me-1"></i><b>{% if pl.periodos_originais %}Alterado{% else %}Lançado{% endif %} pela chefia:</b> {{ pl.motivo_alteracao }}
                   {% if pl.periodos_originais %}<br><span class="text-muted">Pedido do militar: {{ pl.periodos_originais }}</span>{% endif %}
                 </div>
                 {% endif %}
@@ -555,6 +555,16 @@
                   <i class="bi bi-x-circle me-1"></i> Indeferir
                 </button>
               </div>
+              {% elif validacao_fechada and not super_user %}
+              <span class="text-muted small"><i class="bi bi-lock-fill"></i> Validação fechada</span>
+              {% elif m.id != (current_user.militar_id or 0) %}
+              <button type="button" class="btn btn-sm btn-primary fw-bold"
+                title="O militar não enviou: preencha as datas por ele"
+                data-lancar="{{ m.id }}" data-nome="{{ item.pg_sigla }} {{ m.nome_completo }}"
+                data-direito="{{ item.direito_dias }}" data-modalidade="30" data-ano="{{ ano }}"
+                onclick="abrirModalAlterar(this)">
+                <i class="bi bi-calendar-plus me-1"></i> Preencher datas
+              </button>
               {% else %}
               <span class="text-muted small">—</span>
               {% endif %}
@@ -626,13 +636,19 @@
   <div class="modal-dialog modal-dialog-centered modal-lg">
     <form class="modal-content" method="POST" id="formAlterarUsufruto">
       <input type="hidden" name="acao" value="alterar">
+      <input type="hidden" name="ano" id="inputAnoAlterar" value="{{ ano }}">
       <div class="modal-header">
-        <h5 class="modal-title fw-bold text-primary"><i class="bi bi-calendar2-week me-2"></i>Alterar período de férias</h5>
+        <h5 class="modal-title fw-bold text-primary"><i class="bi bi-calendar2-week me-2"></i><span id="tituloModalAlterar">Alterar período de férias</span></h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
       </div>
       <div class="modal-body">
         <p class="mb-2">Militar: <strong id="nomeMilitarAlterar"></strong></p>
-        <div class="alert alert-info py-2 small mb-3">
+        <div class="alert alert-info py-2 small mb-3" id="avisoLancar" style="display:none">
+          O militar não enviou as datas de usufruto. Preencha por ele com as mesmas regras
+          (30 dias: 30, 15 + 15, 10 + 20, 20 + 10 ou 10 + 10 + 10; 40 dias: 20 + 20, um período em cada semestre;
+          tudo dentro do ano). Ao salvar, as férias já ficam <b>validadas</b> e o militar vê as datas.
+        </div>
+        <div class="alert alert-info py-2 small mb-3" id="avisoAlterar">
           Use quando o período pedido atrapalha o serviço da OBM. Valem as mesmas regras do militar
           (dias, ordem dos períodos, dentro do ano; nos 40 dias, um período em cada semestre).
           Ao salvar, as férias já ficam <b>validadas</b> com as novas datas.
@@ -644,7 +660,7 @@
           </div>
         </div>
         <div id="periodosAlterar"></div>
-        <label class="form-label fw-bold small mt-2">Motivo da alteração (o militar vê)</label>
+        <label class="form-label fw-bold small mt-2" id="labelMotivoAlterar">Motivo da alteração (o militar vê)</label>
         <textarea name="motivo" id="inputMotivoAlterar" rows="2" class="form-control" required
                   placeholder="Ex.: Necessidade do serviço da OBM no mês solicitado."></textarea>
       </div>
@@ -766,9 +782,23 @@
   function abrirModalAlterar(btn) {
     const d = btn.dataset, direito = parseInt(d.direito, 10), ano = parseInt(d.ano, 10);
     const form = document.getElementById('formAlterarUsufruto');
-    form.action = "{{ url_for('paf.avaliar_usufruto_chefia', plano_id=0) }}".replace('/0', '/' + d.plano);
+    const lancar = !!d.lancar;  // militar não enviou: a chefia preenche por ele
+    form.action = lancar
+      ? "{{ url_for('paf.lancar_usufruto_chefia', militar_id=0) }}".replace('/0', '/' + d.lancar)
+      : "{{ url_for('paf.avaliar_usufruto_chefia', plano_id=0) }}".replace('/0', '/' + d.plano);
+    document.getElementById('inputAnoAlterar').value = ano;
+    document.getElementById('tituloModalAlterar').textContent = lancar ? 'Preencher datas de férias' : 'Alterar período de férias';
+    document.getElementById('avisoLancar').style.display = lancar ? '' : 'none';
+    document.getElementById('avisoAlterar').style.display = lancar ? 'none' : '';
+    document.getElementById('labelMotivoAlterar').textContent = lancar
+      ? 'Observação (opcional, o militar vê)' : 'Motivo da alteração (o militar vê)';
+    const motivo = document.getElementById('inputMotivoAlterar');
+    motivo.required = !lancar;
+    motivo.placeholder = lancar
+      ? 'Ex.: Datas acertadas com o militar.'
+      : 'Ex.: Necessidade do serviço da OBM no mês solicitado.';
     document.getElementById('nomeMilitarAlterar').textContent = d.nome;
-    document.getElementById('inputMotivoAlterar').value = '';
+    motivo.value = '';
     _inicios = [d.inicio1, d.inicio2, d.inicio3];
     const sel = document.getElementById('selModalidadeAlterar');
     const box = document.getElementById('boxModalidade');

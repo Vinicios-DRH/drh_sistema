@@ -237,7 +237,7 @@
           {% set st_pl = (plano.status or 'pendente')|lower %}
 {% if plano.alterado_pela_chefia %}
 <div class="alert alert-primary rounded-4 shadow-sm mb-3">
-  <div class="fw-bold"><i class="bi bi-pencil-square me-1"></i>Sua chefia alterou o período das suas férias.</div>
+  <div class="fw-bold"><i class="bi bi-pencil-square me-1"></i>{% if plano.periodos_originais %}Sua chefia alterou o período das suas férias.{% else %}Sua chefia lançou as datas das suas férias.{% endif %}</div>
   {% if plano.motivo_alteracao %}<div class="mt-1"><strong>Motivo:</strong> {{ plano.motivo_alteracao }}</div>{% endif %}
   {% if plano.periodos_originais %}<div class="small mt-1 text-muted">Você havia pedido: {{ plano.periodos_originais }}</div>{% endif %}
 </div>

@@ -556,6 +556,72 @@ def _alterar_periodos_pela_chefia(plano, chefe_user, motivo, modalidade, periodo
     _sincronizar_plano_aprovado_em_paf(plano, chefe_user.id)
 
 
+MOTIVO_PADRAO_LANCADO_CHEFIA = "O militar não enviou as datas de usufruto; a chefia lançou pelo militar."
+
+
+def lancar_plano_usufruto_pela_chefia(
+    *,
+    militar_id: int,
+    ano: int,
+    chefe_user: User,
+    modalidade: str | None,
+    periodos_input: list[dict],
+    observacao: str | None = None,
+) -> PafFeriasPlano:
+    """A chefia preenche as datas de usufruto de um militar do seu painel que
+    não enviou o pedido (ex.: a solicitação do militar já foi fechada em
+    /paf/servicos). Valem as mesmas regras do militar (30 dias parceláveis;
+    40 dias em 20 + 20, um período em cada semestre). Como é o próprio chefe
+    quem lança, o pedido já fica VALIDADO pela chefia e vai para a tabela `paf`."""
+    garantir_colunas_paf_ferias_plano()
+    militar = database.session.get(Militar, militar_id)
+    if not militar or militar.inativo:
+        raise ValueError("Militar não encontrado ou inativo.")
+    if not chefe_tem_escopo_sobre_militar(chefe_user, militar_id):
+        raise PermissionError("Você só pode lançar as datas dos militares do seu painel (sua OBM).")
+    if getattr(chefe_user, "militar_id", None) and chefe_user.militar_id == militar_id:
+        raise PermissionError("Você não pode lançar as suas próprias férias por aqui.")
+
+    _, plano_existente = obter_paf_e_plano_do_militar(militar_id, ano)
+    if plano_existente:
+        raise ValueError(
+            "Esse militar já tem datas de usufruto. Use Validar, Indeferir ou \"Alterar período\"."
+        )
+
+    direito = calcular_direito_dias_ferias(militar)
+    _, periodos = validar_periodos_usufruto(
+        direito=direito, ano=ano, modalidade=modalidade or "", periodos_input=periodos_input
+    )
+
+    agora = now_manaus_naive()
+    plano = PafFeriasPlano(
+        militar_id=militar_id,
+        usuario_id=chefe_user.id,
+        ano_referencia=ano,
+        direito_total_dias=direito,
+        created_at=agora,
+    )
+    for n in (1, 2, 3):
+        p = periodos[n - 1] if n <= len(periodos) else None
+        setattr(plano, f"qtd_dias_p{n}", p["qtd_dias"] if p else None)
+        setattr(plano, f"inicio_p{n}", p["inicio"] if p else None)
+        setattr(plano, f"fim_p{n}", p["fim"] if p else None)
+        setattr(plano, f"mes_usufruto_p{n}", p["mes_usufruto"] if p else None)
+
+    plano.status = "aprovado_chefe"
+    plano.motivo_indeferimento = None
+    plano.alterado_pela_chefia = True
+    plano.motivo_alteracao = (observacao or "").strip() or MOTIVO_PADRAO_LANCADO_CHEFIA
+    plano.periodos_originais = None  # não houve pedido do militar
+    plano.avaliado_por_user_id = chefe_user.id
+    plano.avaliado_em = agora
+    plano.updated_at = agora
+    database.session.add(plano)
+    _sincronizar_plano_aprovado_em_paf(plano, chefe_user.id)
+    database.session.commit()
+    return plano
+
+
 def avaliar_plano_usufruto_chefia(
     *,
     plano_id: int,
