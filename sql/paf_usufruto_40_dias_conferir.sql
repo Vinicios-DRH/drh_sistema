@@ -7,7 +7,7 @@
 
 SELECT p.id                       AS plano_id,
        p.militar_id,
-       sp.nome_completo,
+       sp.nome                   AS nome,
        p.ano_referencia,
        p.direito_total_dias       AS direito_gravado,
        CASE WHEN f40.militar_id IS NULL THEN 30 ELSE 40 END AS direito_atual,
@@ -21,4 +21,4 @@ WHERE p.ano_referencia >= 2027
   AND (COALESCE(p.direito_total_dias, 30) <> CASE WHEN f40.militar_id IS NULL THEN 30 ELSE 40 END
        OR COALESCE(p.qtd_dias_p1, 0) + COALESCE(p.qtd_dias_p2, 0) + COALESCE(p.qtd_dias_p3, 0)
           <> CASE WHEN f40.militar_id IS NULL THEN 30 ELSE 40 END)
-ORDER BY p.ano_referencia, sp.nome_completo;
+ORDER BY p.ano_referencia, sp.nome;
