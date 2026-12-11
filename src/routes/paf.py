@@ -21,6 +21,7 @@ from src.services.paf_usufruto_service import (
     consultar_painel_chefia_usufruto,
     detectar_modalidade_plano,
     garantir_colunas_paf_ferias_plano,
+    lancar_plano_usufruto_pela_chefia,
     militar_pode_editar_plano,
     plano_pode_ser_refeito,
     obter_paf_e_plano_do_militar,
@@ -855,6 +856,57 @@ def avaliar_usufruto_chefia(plano_id: int):
         flash(f"Erro ao processar avaliação: {e}", "danger")
 
     return redirect(request.referrer or url_for("paf.chefia_usufruto"))
+
+
+@bp_paf.route("/chefia-usufruto/lancar/<int:militar_id>", methods=["POST"])
+@login_required
+def lancar_usufruto_chefia(militar_id: int):
+    """A chefia preenche as datas de usufruto de um militar do seu painel que não
+    enviou o pedido. Vale enquanto a validação da chefia daquele ano estiver aberta
+    (o super usuário pode sempre). O lançamento já fica validado pela chefia."""
+    destino = request.referrer or url_for("paf.chefia_usufruto")
+    if not usuario_eh_chefe_ou_gestor_paf(current_user):
+        flash("Sem permissão para lançar datas de usufruto.", "danger")
+        return redirect(url_for("home"))
+
+    ano = request.form.get("ano", type=int) or _ano_atual_manaus()
+    if not is_super() and not servico_paf_aberto(SERVICO_VALIDACAO, ano):
+        flash(f"A validação da chefia do PAF {ano} está fechada.", "warning")
+        return redirect(destino)
+
+    periodos_input = []
+    for idx in (1, 2, 3):
+        qtd_d = request.form.get(f"qtd_dias_{idx}", type=int)
+        ini_s = (request.form.get(f"inicio_{idx}") or "").strip()
+        if qtd_d or ini_s:
+            periodos_input.append({"qtd_dias": qtd_d, "inicio": ini_s})
+
+    try:
+        plano = lancar_plano_usufruto_pela_chefia(
+            militar_id=militar_id,
+            ano=ano,
+            chefe_user=current_user,
+            modalidade=(request.form.get("modalidade") or "").strip(),
+            periodos_input=periodos_input,
+            observacao=(request.form.get("motivo") or "").strip(),
+        )
+        nome_mil = plano.militar.nome_completo if plano.militar else f"Militar #{militar_id}"
+        flash(
+            f"Datas de usufruto do PAF {ano} lançadas e validadas para {nome_mil}. O militar vê as datas no sistema.",
+            "success",
+        )
+    except PermissionError as e:
+        database.session.rollback()
+        flash(str(e), "danger")
+    except ValueError as e:
+        database.session.rollback()
+        flash(str(e), "warning")
+    except Exception as e:
+        database.session.rollback()
+        current_app.logger.exception("Erro ao lançar usufruto pela chefia")
+        flash(f"Erro ao lançar as datas de usufruto: {e}", "danger")
+
+    return redirect(destino)
 
 
 @bp_paf.route("/aprovar/<int:paf_id>", methods=["POST"])
