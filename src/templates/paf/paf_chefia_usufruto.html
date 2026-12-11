@@ -557,7 +557,7 @@
               </div>
               {% elif validacao_fechada and not super_user %}
               <span class="text-muted small"><i class="bi bi-lock-fill"></i> Validação fechada</span>
-              {% elif m.id != (current_user.militar_id or 0) %}
+              {% else %}
               <button type="button" class="btn btn-sm btn-primary fw-bold"
                 title="O militar não enviou: preencha as datas por ele"
                 data-lancar="{{ m.id }}" data-nome="{{ item.pg_sigla }} {{ m.nome_completo }}"
@@ -565,8 +565,6 @@
                 onclick="abrirModalAlterar(this)">
                 <i class="bi bi-calendar-plus me-1"></i> Preencher datas
               </button>
-              {% else %}
-              <span class="text-muted small">—</span>
               {% endif %}
             </td>
           </tr>
