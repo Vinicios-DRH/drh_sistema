@@ -572,15 +572,16 @@ def lancar_plano_usufruto_pela_chefia(
     não enviou o pedido (ex.: a solicitação do militar já foi fechada em
     /paf/servicos). Valem as mesmas regras do militar (30 dias parceláveis;
     40 dias em 20 + 20, um período em cada semestre). Como é o próprio chefe
-    quem lança, o pedido já fica VALIDADO pela chefia e vai para a tabela `paf`."""
+    quem lança, o pedido já fica VALIDADO pela chefia e vai para a tabela `paf`.
+    Vale também para as datas do próprio chefe."""
     garantir_colunas_paf_ferias_plano()
     militar = database.session.get(Militar, militar_id)
     if not militar or militar.inativo:
         raise ValueError("Militar não encontrado ou inativo.")
     if not chefe_tem_escopo_sobre_militar(chefe_user, militar_id):
         raise PermissionError("Você só pode lançar as datas dos militares do seu painel (sua OBM).")
-    if getattr(chefe_user, "militar_id", None) and chefe_user.militar_id == militar_id:
-        raise PermissionError("Você não pode lançar as suas próprias férias por aqui.")
+    # O chefe também lança as PRÓPRIAS datas aqui quando a solicitação do
+    # militar já fechou (ele não tem outra tela para isso).
 
     _, plano_existente = obter_paf_e_plano_do_militar(militar_id, ano)
     if plano_existente:
