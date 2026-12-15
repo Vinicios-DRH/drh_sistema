@@ -41,8 +41,18 @@ from src.services.paf_service import (
     usuario_pode_salvar_apesar_da_excecao,
     anos_disponiveis_ferias_chefe,
     ano_padrao_ferias_chefe,
+    OPCOES_QTD_DIAS_POR_PERIODO,
 )
-from src.authz import is_super_or_perm, can_ferias_bypass_janela
+from src.services.ferias_gestao_service import (
+    consultar_gestao_ferias,
+    opcoes_filtros_ferias,
+    contar_ferias_por_mes_geral,
+    SITUACOES,
+    VINCULOS,
+    POR_PAGINA_PERMITIDOS,
+    POR_PAGINA_PADRAO,
+)
+from src.authz import is_super, is_super_or_perm, can_ferias_bypass_janela
 
 
 @app.route('/ferias_dados', methods=['GET', 'POST'])
@@ -73,21 +83,97 @@ def ferias_dados():
     })
 
 
+def _pode_ver_gestao_ferias() -> bool:
+    return is_super_or_perm("NAV_FERIAS_SUPER")
+
+
+def _anos_gestao_ferias() -> list[int]:
+    # inclui o ano seguinte: o PAF homologado num ano já lança as férias do próximo
+    return list(range(2025, paf_ano_vigente() + 2))
+
+
 @app.route('/ferias', methods=['GET'])
 @login_required
 @checar_ocupacao('SUPER USER', 'DRH')
 def exibir_ferias():
-    if not is_super_or_perm("NAV_FERIAS_SUPER"):
+    if not _pode_ver_gestao_ferias():
         abort(403)
 
-    # inclui o ano seguinte: o PAF homologado num ano já lança as férias do próximo
-    anos_disponiveis = list(range(2025, paf_ano_vigente() + 2))
     return render_template(
         'ferias.html',
         ano_atual=datetime.now().year,
         ano_vigente=paf_ano_vigente(),
-        anos_disponiveis=anos_disponiveis
+        anos_disponiveis=_anos_gestao_ferias(),
+        opcoes=opcoes_filtros_ferias(),
+        meses=list(NOMES_MESES.keys()),
+        situacoes=SITUACOES,
+        por_pagina_opcoes=POR_PAGINA_PERMITIDOS,
+        por_pagina_padrao=POR_PAGINA_PADRAO,
+        pode_editar=usuario_pode_atualizar_paf(),
+        dentro_janela=dentro_da_janela_de_edicao_mensal(),
+        pode_fora_janela=can_ferias_bypass_janela(),
+        eh_super=is_super(),
+        pode_excecao=is_super() or is_super_or_perm("FERIAS_SUPER"),
+        ano_regra_40=ANO_INICIO_REGRA_40,
+        opcoes_qtd={str(k): sorted(v - {0}) for k, v in OPCOES_QTD_DIAS_POR_PERIODO.items()},
     )
+
+
+@app.route('/ferias/api/lista', methods=['GET'])
+@login_required
+@checar_ocupacao('SUPER USER', 'DRH')
+def api_ferias_lista():
+    """Lista paginada no servidor + indicadores da tela de Gestão de Férias.
+    Mesmo acesso da tela (/ferias); só leitura."""
+    if not _pode_ver_gestao_ferias():
+        return jsonify({"error": "Sem permissão."}), 403
+
+    ano = request.args.get("ano", type=int)
+    if ano not in _anos_gestao_ferias():
+        ano = paf_ano_vigente()
+
+    vinculo = request.args.get("vinculo") or "ativos"
+    filtros = {
+        "q": (request.args.get("q") or "")[:100],
+        "posto_grad_id": request.args.get("posto", type=int),
+        "quadro_id": request.args.get("quadro", type=int),
+        "mes": request.args.get("mes") if (request.args.get("mes") in NOMES_MESES
+                                           or request.args.get("mes") == "__sem__") else None,
+        "situacao": request.args.get("situacao") if request.args.get("situacao") in SITUACOES else None,
+        "vinculo": vinculo if vinculo in VINCULOS else "ativos",
+    }
+    try:
+        dados = consultar_gestao_ferias(
+            ano,
+            filtros,
+            ordem=request.args.get("ordem") or "posto",
+            direcao="desc" if request.args.get("dir") == "desc" else "asc",
+            pagina=request.args.get("pagina", default=1, type=int),
+            por_pagina=request.args.get("por_pagina", default=POR_PAGINA_PADRAO, type=int),
+        )
+    except Exception:
+        database.session.rollback()
+        app.logger.exception("Falha ao consultar a gestão de férias")
+        return jsonify({"error": "Não foi possível carregar a lista. Tente novamente."}), 500
+
+    dados["janela"] = {
+        "dentro": dentro_da_janela_de_edicao_mensal(),
+        "pode_fora": can_ferias_bypass_janela(),
+    }
+    return jsonify(dados)
+
+
+@app.route('/ferias/api/grafico', methods=['GET'])
+@login_required
+@checar_ocupacao('SUPER USER', 'DRH')
+def api_ferias_grafico():
+    """Militares/períodos de férias por mês de início, no exercício escolhido."""
+    if not _pode_ver_gestao_ferias():
+        return jsonify({"error": "Sem permissão."}), 403
+    ano = request.args.get("ano", type=int)
+    if ano not in _anos_gestao_ferias():
+        ano = paf_ano_vigente()
+    return jsonify({"ano": ano, "meses": contar_ferias_por_mes_geral(ano)})
 
 
 @app.route('/pafs/nao_preenchidos')

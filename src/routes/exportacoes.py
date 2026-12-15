@@ -480,8 +480,9 @@ def exportar_pafs(tabela):
     if tabela != "pafs":
         return "Tabela inválida", 400
 
-    # ✅ pega o último ano que existe na tabela paf
-    ultimo_ano = database.session.query(func.max(Paf.ano_referencia)).scalar()
+    # ✅ ano escolhido na tela (?ano=); sem ele, o último ano que existe na tabela paf
+    ultimo_ano = request.args.get("ano", type=int) or \
+        database.session.query(func.max(Paf.ano_referencia)).scalar()
     if not ultimo_ano:
         return "Não há PAFs cadastrados para exportação.", 404
 
