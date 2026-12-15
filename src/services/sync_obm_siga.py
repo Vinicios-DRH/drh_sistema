@@ -40,6 +40,11 @@ from src.models import (
 )
 
 INTERVALO_SEGUNDOS = 300
+# DESLIGADA (15/12/2026): o vínculo de OBM do SIGDP (/militares) estava mais
+# atualizado que a lotação do SIGA, e a rodada automática sobrescreveu o
+# SIGDP com o SIGA. Fica desligada até a mesclagem ser refeita; ver
+# sql/obm_reverter_sincronizacao.sql.
+SINCRONIZACAO_AUTOMATICA = False
 _NOME_LOCK = "sigdp_sync_obm_siga"
 _TIPO_CIVIL = 2
 _ultima_rodada = {"em": 0.0}
@@ -180,6 +185,8 @@ def sincronizar_com_lock(**kwargs):
 
 @app.before_request
 def exigir_sincronizacao_periodica():
+    if not SINCRONIZACAO_AUTOMATICA:
+        return None
     if request.path.startswith("/static") or request.endpoint in (None, "static"):
         return None
     agora = time.monotonic()

@@ -12,7 +12,7 @@ from src.forms import (FormCriarUsuario)
 from src.models import (Militar, Obm, Localidade, User, FuncaoUser, perfil_da_funcao)
 from src.decorators.control import checar_ocupacao, _is_super_user
 from src.authz import eh_publico_externo
-from src.services.sync_obm_siga import sincronizar_com_lock
+from src.services.sync_obm_siga import SINCRONIZACAO_AUTOMATICA, sincronizar_com_lock
 
 
 @app.route("/criar-conta", methods=['GET', 'POST'])
@@ -132,7 +132,7 @@ def usuarios():
 
     # Ao abrir a tela, a OBM das contas já vem acertada pela lotação do SIGA
     # (a busca ao vivo, ?parcial=1, não repete isso a cada tecla).
-    if request.args.get('parcial') != '1':
+    if SINCRONIZACAO_AUTOMATICA and request.args.get('parcial') != '1':
         try:
             sincronizar_com_lock()
         except Exception:
@@ -260,6 +260,9 @@ def sincronizar_obms_usuarios():
     contas pela lotação do SIGA (a mesma rotina roda sozinha a cada 5 min)."""
     if current_user.id != 1:
         abort(403)
+    if not SINCRONIZACAO_AUTOMATICA:
+        flash("A sincronização de OBM com o SIGA está desligada.", "alert-warning")
+        return redirect(url_for('usuarios'))
     from src.services.sync_obm_siga import sincronizar_obms_com_siga
     try:
         resultado = sincronizar_obms_com_siga(detalhar=True)
