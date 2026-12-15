@@ -18,29 +18,26 @@
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
--- PASSO 1 (inclui as 3 linhas de variáveis abaixo)
+-- PASSO 1 (inclui a linha SET abaixo)
 -- ---------------------------------------------------------------------
--- Horário (Manaus) a partir do qual o PR 25 pode ter rodado. Merge foi às
--- 13:29; ajuste para a hora em que foi publicado, se souber.
-SET @desde = '2026-12-15 13:29:00';
+-- Instante EXATO da rodada da rotina, com microssegundos (as colunas são
+-- DATETIME(6)). Ela grava o mesmo instante no data_fim dos vínculos que
+-- encerrou e no data_criacao dos que criou. Para achar:
+--   SELECT data_criacao, COUNT(*) qtd FROM sigdp_militar_obm_funcao
+--   WHERE tipo = 1 AND data_criacao >= '2026-12-15' GROUP BY data_criacao
+--   ORDER BY qtd DESC;
+-- Em produção foi uma rodada só: 321 criados e 295 encerrados às 13:31:00.529523.
+SET @momento = '2026-12-15 13:31:00.529523';
 
-SELECT id INTO @f_mil FROM sigdp_funcao WHERE UPPER(ocupacao) = 'MILITAR' ORDER BY id LIMIT 1;
-SELECT id INTO @f_civ FROM sigdp_funcao WHERE UPPER(ocupacao) = 'CIVIL'   ORDER BY id LIMIT 1;
-
-
--- Achar os vínculos criados pela rotina.
--- Vínculo novo, ainda vigente, função MILITAR/CIVIL, criado depois de
--- @desde. Fica de fora quem teve a ficha salva no SIGDP no mesmo instante
--- (troca de OBM feita por gente em /militares grava a lotação do SIGA junto,
--- e aí servidor_publico.updated_at bate com a criação do vínculo).
+-- Achar os vínculos criados pela rotina (ainda vigentes).
 DROP TABLE IF EXISTS rev_sync_obm;
 CREATE TABLE rev_sync_obm (
     novo_id    INT PRIMARY KEY,
     militar_id INT NOT NULL,
     obm_siga   INT NULL,
-    momento    DATETIME NOT NULL,
+    momento    DATETIME(6) NOT NULL,
     tinha_antigo TINYINT(1) NOT NULL DEFAULT 0,
-    antigo_desde DATETIME NULL,     -- desde quando valia o vínculo do /militares
+    antigo_desde DATETIME(6) NULL,  -- desde quando valia o vínculo do /militares
     ultima_mov_siga DATE NULL,      -- última transferência válida no SIGA
     reverter TINYINT(1) NOT NULL DEFAULT 0,
     KEY (militar_id)
@@ -49,13 +46,10 @@ CREATE TABLE rev_sync_obm (
 INSERT INTO rev_sync_obm (novo_id, militar_id, obm_siga, momento)
 SELECT novo.id, novo.militar_id, novo.obm_id, novo.data_criacao
 FROM sigdp_militar_obm_funcao novo
-JOIN servidor_publico sp ON sp.id = novo.militar_id
 WHERE novo.tipo = 1
   AND novo.data_fim IS NULL
-  AND novo.data_criacao >= @desde
-  AND novo.funcao_id IN (@f_mil, @f_civ)
-  AND NOT (sp.updated_at BETWEEN novo.data_criacao
-                             AND novo.data_criacao + INTERVAL 10 SECOND);
+  AND novo.militar_id IS NOT NULL
+  AND novo.data_criacao = @momento;
 
 -- Marca quem tinha um vínculo antigo encerrado pela rotina naquele instante.
 UPDATE rev_sync_obm t
@@ -137,7 +131,7 @@ CREATE TABLE rev_obm_vigente (
     militar_id INT PRIMARY KEY,
     mof_id INT NOT NULL,
     obm_sigdp INT NULL,
-    desde DATETIME NULL
+    desde DATETIME(6) NULL
 );
 INSERT INTO rev_obm_vigente (militar_id, mof_id, obm_sigdp, desde)
 SELECT m.militar_id, m.id, m.obm_id, m.data_criacao
