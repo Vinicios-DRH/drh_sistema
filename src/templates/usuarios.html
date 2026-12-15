@@ -3,7 +3,7 @@
 {% block title %}Gestão de Acessos | SIGDP{% endblock %}
 
 {% block head %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/usuarios.css', v='20261104') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/usuarios.css', v='20261215') }}">
 {% endblock %}
 
 {% block body %}
@@ -14,7 +14,13 @@
             <h1><i class="bi bi-shield-lock-fill me-2" style="color: var(--app-primary)"></i>Gestão de Acessos</h1>
             <p>Usuários, permissões e status de acesso ao sistema.</p>
         </div>
-        <div>
+        <div class="d-flex flex-wrap gap-2">
+            <form method="POST" action="{{ url_for('sincronizar_obms_usuarios') }}">
+                <button type="submit" class="btn usr-btn-ghost fw-semibold" style="padding:.55rem 1.1rem"
+                    title="Acerta agora a OBM das contas pela lotação atual do SIGA (também roda sozinho a cada 5 minutos)">
+                    <i class="bi bi-arrow-repeat me-1"></i>Sincronizar OBMs
+                </button>
+            </form>
             <a href="{{ url_for('criar_conta') }}" class="btn usr-btn-primary">
                 <i class="bi bi-person-plus-fill"></i>Novo usuário
             </a>
