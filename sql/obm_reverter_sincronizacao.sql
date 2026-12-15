@@ -144,7 +144,7 @@ SELECT m.militar_id, m.id, m.obm_id, m.data_criacao
 FROM sigdp_militar_obm_funcao m
 JOIN (SELECT militar_id, MAX(id) AS mof_id
       FROM sigdp_militar_obm_funcao
-      WHERE tipo = 1 AND data_fim IS NULL
+      WHERE tipo = 1 AND data_fim IS NULL AND militar_id IS NOT NULL
       GROUP BY militar_id) ult ON ult.mof_id = m.id;
 
 DROP TABLE IF EXISTS rev_ultima_mov;
