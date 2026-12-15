@@ -236,7 +236,7 @@ html[data-theme="dark"] {
 .usr-row,
 .usr-lista-head {
     display: grid;
-    grid-template-columns: minmax(0, 2.4fr) 140px minmax(0, 1.3fr) 96px 104px 96px;
+    grid-template-columns: minmax(0, 2.4fr) 140px minmax(0, 1.3fr) minmax(0, 1fr) 96px 104px 96px;
     gap: .75rem;
     align-items: center;
     padding: .7rem 1rem;
@@ -312,7 +312,8 @@ html[data-theme="dark"] {
     color: var(--app-text);
 }
 
-.usr-funcao {
+.usr-funcao,
+.usr-obm {
     font-size: .88rem;
     color: var(--app-muted);
     white-space: nowrap;
@@ -653,7 +654,7 @@ html[data-theme="dark"] .usr-modal .btn-close { filter: invert(1) grayscale(100%
 
     .usr-row,
     .usr-lista-head {
-        grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) 96px 104px 96px;
+        grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1fr) 96px 104px 96px;
     }
 
     .usr-col-cpf { display: none; }
@@ -696,6 +697,7 @@ html[data-theme="dark"] .usr-modal .btn-close { filter: invert(1) grayscale(100%
 
     .usr-col-cpf,
     .usr-col-funcao,
+    .usr-col-obm,
     .usr-col-conta,
     .usr-col-status {
         display: none;

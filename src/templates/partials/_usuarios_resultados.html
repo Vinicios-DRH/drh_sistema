@@ -37,6 +37,7 @@
     <span>Usuário</span>
     <span class="usr-col-cpf">CPF</span>
     <span>Função</span>
+    <span class="usr-col-obm">OBM</span>
     <span>Conta</span>
     <span>Status</span>
     <span class="text-end">Ações</span>
@@ -55,6 +56,7 @@
 
         <span class="usr-cpf usr-col-cpf">{{ cpf_fmt(u) }}</span>
         <span class="usr-funcao usr-col-funcao" title="{{ u.funcao_ocupacao or '' }}">{{ u.funcao_ocupacao or '—' }}</span>
+        <span class="usr-obm usr-col-obm" title="OBM 1 da conta (segue a lotação do SIGA)">{{ u.obm_sigla or '—' }}</span>
         <span class="usr-col-conta">{{ chip_conta(u.tipo_perfil) }}</span>
         <span class="usr-col-status">{{ chip_status(u.ativo) }}</span>
 
@@ -63,6 +65,7 @@
             {{ chip_conta(u.tipo_perfil) }}
             <span>{{ cpf_fmt(u) }}</span>
             {% if u.funcao_ocupacao %}<span>· {{ u.funcao_ocupacao }}</span>{% endif %}
+            {% if u.obm_sigla %}<span>· {{ u.obm_sigla }}</span>{% endif %}
         </div>
 
         <div class="usr-acoes usr-col-acoes">
