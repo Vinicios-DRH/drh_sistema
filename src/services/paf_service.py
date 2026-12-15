@@ -219,7 +219,12 @@ def garantir_tabela_40_dias():
         return
     from src.models import Ferias40Dias
     try:
-        Ferias40Dias.__table__.create(bind=database.engine, checkfirst=True)
+        # Usa a MESMA conexão da sessão da requisição. Com database.engine o
+        # CREATE TABLE ia por outra conexão e, no MySQL, ficava esperando o
+        # metadata lock da transação aberta da própria requisição (que já leu
+        # usuário/militar), enquanto a requisição esperava o CREATE: o
+        # servidor travava sem erro na primeira abertura num banco sem a tabela.
+        Ferias40Dias.__table__.create(bind=database.session.connection(), checkfirst=True)
         if not database.session.query(Ferias40Dias.id).first():
             existentes = {
                 r[0] for r in database.session.execute(
