@@ -818,9 +818,11 @@ servidor_publico_siga = database.Table(
     database.Column("telefone_celular", database.String(20), key="celular"),
     database.Column("email", database.String(100)),
     database.Column("ativo", database.Boolean, key="ativo_siga", nullable=False, default=True),
-    # Lotação principal (OBM) da ficha no SIGA. Só o SIGA movimenta (tela de
-    # Movimentação, com BG); o SIGDP espelha em MilitarObmFuncao tipo 1 e no
-    # obm_id_1 das contas -- ver src/services/sync_obm_siga.py. Sem ForeignKey
+    # Lotação principal (OBM) da ficha no SIGA. Por enquanto a OBM mais
+    # atualizada é a do SIGDP (MilitarObmFuncao tipo 1, em /militares): a
+    # troca feita lá grava aqui também (hook de movimentação no fim deste
+    # arquivo) e as contas seguem o /militares (src/services/sync_obm_contas.py).
+    # Sem ForeignKey
     # aqui de propósito: uma segunda FK servidor_publico -> obm deixaria
     # ambíguos os relacionamentos Militar <-> Obm que dependem da FK implícita.
     database.Column("obm_id", database.Integer, key="obm_lotacao_id"),
@@ -3131,9 +3133,8 @@ def _aplicar_obm_nas_contas(session, militar_id, slots):
         )
         obm_vigente[tipo] = registro.obm_id if registro else None
 
-    # Mão dupla com o SIGA: a OBM 1 trocada aqui no SIGDP vira também a
-    # lotação da ficha (servidor_publico.obm_id). Sem isso a sincronização
-    # SIGA -> SIGDP desfaria a troca na próxima rodada.
+    # O SIGDP (/militares) é a fonte da OBM por enquanto: a OBM 1 trocada
+    # aqui vira também a lotação da ficha no SIGA (servidor_publico.obm_id).
     if obm_vigente.get(1) and militar.obm_lotacao_id != obm_vigente[1]:
         militar.obm_lotacao_id = obm_vigente[1]
 

@@ -12,7 +12,7 @@ from src.forms import (FormCriarUsuario)
 from src.models import (Militar, Obm, Localidade, User, FuncaoUser, perfil_da_funcao)
 from src.decorators.control import checar_ocupacao, _is_super_user
 from src.authz import eh_publico_externo
-from src.services.sync_obm_siga import SINCRONIZACAO_AUTOMATICA, sincronizar_com_lock
+from src.services.sync_obm_contas import sincronizar_com_lock, sincronizar_contas
 
 
 @app.route("/criar-conta", methods=['GET', 'POST'])
@@ -130,14 +130,14 @@ def usuarios():
     if current_user.id != 1:
         abort(403)
 
-    # Ao abrir a tela, a OBM das contas já vem acertada pela lotação do SIGA
+    # Ao abrir a tela, a OBM das contas já vem acertada pelo /militares
     # (a busca ao vivo, ?parcial=1, não repete isso a cada tecla).
-    if SINCRONIZACAO_AUTOMATICA and request.args.get('parcial') != '1':
+    if request.args.get('parcial') != '1':
         try:
             sincronizar_com_lock()
         except Exception:
             database.session.rollback()
-            app.logger.exception("Erro ao sincronizar OBMs com o SIGA")
+            app.logger.exception("Erro ao acertar a OBM das contas pelo /militares")
 
     busca = (request.args.get('q') or '').strip()[:100]
     filtro_perfil = (request.args.get('perfil') or '').upper()
@@ -256,33 +256,28 @@ def usuarios():
 @app.route("/usuarios/sincronizar-obms", methods=['POST'])
 @login_required
 def sincronizar_obms_usuarios():
-    """Botão "Sincronizar OBMs": acerta já a OBM 1 dos militares e das
-    contas pela lotação do SIGA (a mesma rotina roda sozinha a cada 5 min)."""
+    """Botão "Sincronizar OBMs": copia já a OBM 1 do /militares para as
+    contas que estão diferentes (a mesma rotina roda sozinha a cada 5 min)."""
     if current_user.id != 1:
         abort(403)
-    if not SINCRONIZACAO_AUTOMATICA:
-        flash("A sincronização de OBM com o SIGA está desligada.", "alert-warning")
-        return redirect(url_for('usuarios'))
-    from src.services.sync_obm_siga import sincronizar_obms_com_siga
     try:
-        resultado = sincronizar_obms_com_siga(detalhar=True)
+        resultado = sincronizar_contas(detalhar=True)
     except Exception as e:
         database.session.rollback()
-        app.logger.exception("Erro ao sincronizar OBMs com o SIGA")
-        flash(f"Erro ao sincronizar as OBMs com o SIGA: {e}", "alert-danger")
+        app.logger.exception("Erro ao acertar a OBM das contas pelo /militares")
+        flash(f"Erro ao sincronizar as OBMs: {e}", "alert-danger")
         return redirect(url_for('usuarios'))
 
     alteracoes = resultado["alteracoes"]
-    if not resultado["vinculos"] and not alteracoes:
-        flash("As OBMs já estão iguais às do SIGA. Nada a corrigir.", "alert-success")
+    if not alteracoes:
+        flash("A OBM de todas as contas já é a mesma do /militares.", "alert-success")
     else:
         exemplos = "; ".join(f"{nome}: {de} → {para}" for nome, de, para in alteracoes[:8])
         resto = len(alteracoes) - 8
         if resto > 0:
             exemplos += f" e mais {resto}"
-        flash(f"OBMs sincronizadas com o SIGA: {resultado['vinculos']} militar(es) com OBM 1 "
-              f"atualizada e {len(alteracoes)} conta(s) corrigida(s)."
-              + (f" {exemplos}." if exemplos else ""), "alert-success")
+        flash(f"{len(alteracoes)} conta(s) com a OBM acertada pelo /militares: {exemplos}.",
+              "alert-success")
     return redirect(url_for('usuarios'))
 
 

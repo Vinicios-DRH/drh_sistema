@@ -56,7 +56,7 @@
 
         <span class="usr-cpf usr-col-cpf">{{ cpf_fmt(u) }}</span>
         <span class="usr-funcao usr-col-funcao" title="{{ u.funcao_ocupacao or '' }}">{{ u.funcao_ocupacao or '—' }}</span>
-        <span class="usr-obm usr-col-obm" title="OBM 1 da conta (segue a lotação do SIGA)">{{ u.obm_sigla or '—' }}</span>
+        <span class="usr-obm usr-col-obm" title="OBM 1 da conta (segue o /militares)">{{ u.obm_sigla or '—' }}</span>
         <span class="usr-col-conta">{{ chip_conta(u.tipo_perfil) }}</span>
         <span class="usr-col-status">{{ chip_status(u.ativo) }}</span>
 
