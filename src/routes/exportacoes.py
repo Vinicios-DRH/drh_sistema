@@ -486,13 +486,15 @@ def exportar_pafs(tabela):
     if not ultimo_ano:
         return "Não há PAFs cadastrados para exportação.", 404
 
-    # ✅ traz todos os militares, mas só o PAF do último ano
+    # ✅ só quem está na ativa (militares e civis), com o PAF do ano escolhido;
+    # inativos ficam fora, igual ao filtro "Somente ativos" da tela de férias
     militares_pafs = (
         database.session.query(Militar, Paf)
         .outerjoin(Paf, and_(
             Paf.militar_id == Militar.id,
             Paf.ano_referencia == ultimo_ano
         ))
+        .filter(Militar.inativo.is_(False))
         .all()
     )
 
@@ -548,7 +550,7 @@ def exportar_pafs(tabela):
         nome_relatorio="Plano Anual de Férias (PAF Geral)",
         colunas_lista=colunas,  # Usa a própria variável 'colunas' que você já declarou lá em cima
         filtros_dict={"ano_referencia": ultimo_ano,
-                      "escopo": "Toda a Corporação"}
+                      "escopo": "Toda a Corporação (somente ativos)"}
     )
 
     response = make_response(output.read())
