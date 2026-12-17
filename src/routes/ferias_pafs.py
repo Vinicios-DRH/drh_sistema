@@ -119,6 +119,23 @@ def exibir_ferias():
     )
 
 
+def _filtros_gestao_ferias() -> dict:
+    """Filtros da tela de Gestão de Férias lidos da querystring (lista e gráfico)."""
+    vinculo = request.args.get("vinculo") or "ativos"
+    inicio = request.args.get("inicio", type=int)
+    return {
+        "q": (request.args.get("q") or "")[:100],
+        "posto_grad_id": request.args.get("posto", type=int),
+        "quadro_id": request.args.get("quadro", type=int),
+        "obm_id": request.args.get("obm", type=int),
+        "inicio_mes": inicio if inicio and 1 <= inicio <= 12 else None,
+        "mes": request.args.get("mes") if (request.args.get("mes") in NOMES_MESES
+                                           or request.args.get("mes") == "__sem__") else None,
+        "situacao": request.args.get("situacao") if request.args.get("situacao") in SITUACOES else None,
+        "vinculo": vinculo if vinculo in VINCULOS else "ativos",
+    }
+
+
 @app.route('/ferias/api/lista', methods=['GET'])
 @login_required
 @checar_ocupacao('SUPER USER', 'DRH')
@@ -132,16 +149,7 @@ def api_ferias_lista():
     if ano not in _anos_gestao_ferias():
         ano = paf_ano_vigente()
 
-    vinculo = request.args.get("vinculo") or "ativos"
-    filtros = {
-        "q": (request.args.get("q") or "")[:100],
-        "posto_grad_id": request.args.get("posto", type=int),
-        "quadro_id": request.args.get("quadro", type=int),
-        "mes": request.args.get("mes") if (request.args.get("mes") in NOMES_MESES
-                                           or request.args.get("mes") == "__sem__") else None,
-        "situacao": request.args.get("situacao") if request.args.get("situacao") in SITUACOES else None,
-        "vinculo": vinculo if vinculo in VINCULOS else "ativos",
-    }
+    filtros = _filtros_gestao_ferias()
     try:
         dados = consultar_gestao_ferias(
             ano,
@@ -173,7 +181,13 @@ def api_ferias_grafico():
     ano = request.args.get("ano", type=int)
     if ano not in _anos_gestao_ferias():
         ano = paf_ano_vigente()
-    return jsonify({"ano": ano, "meses": contar_ferias_por_mes_geral(ano)})
+    try:
+        meses = contar_ferias_por_mes_geral(ano, _filtros_gestao_ferias())
+    except Exception:
+        database.session.rollback()
+        app.logger.exception("Falha ao montar o gráfico da gestão de férias")
+        return jsonify({"error": "Não foi possível carregar o gráfico."}), 500
+    return jsonify({"ano": ano, "meses": meses})
 
 
 @app.route('/pafs/nao_preenchidos')
