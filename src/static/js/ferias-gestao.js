@@ -22,10 +22,10 @@
         inconsistente: "Inconsistente",
     };
     const VINCULO = { ativos: "Somente ativos", inativos: "Somente inativos", todos: "Ativos e inativos" };
-    const FILTROS = ["q", "posto", "quadro", "mes", "situacao", "vinculo"];
+    const FILTROS = ["q", "posto", "quadro", "obm", "inicio", "mes", "situacao", "vinculo"];
     const PADRAO = {
         ano: String(CFG.anoVigente),
-        q: "", posto: "", quadro: "", mes: "", situacao: "", vinculo: "ativos",
+        q: "", posto: "", quadro: "", obm: "", inicio: "", mes: "", situacao: "", vinculo: "ativos",
         ordem: "posto", dir: "asc", pagina: "1", por_pagina: String(CFG.porPaginaPadrao),
     };
 
@@ -107,7 +107,7 @@
         toasts: $("#gfToasts"),
     };
     const selects = {
-        posto: $("#gfPosto"), quadro: $("#gfQuadro"), mes: $("#gfMes"),
+        posto: $("#gfPosto"), quadro: $("#gfQuadro"), obm: $("#gfObm"), inicio: $("#gfInicio"), mes: $("#gfMes"),
         situacao: $("#gfSituacao"), vinculo: $("#gfVinculo"),
     };
 
@@ -313,7 +313,7 @@
                         aria-label="${esc(`${posto} ${it.nome}, situação ${SITUACAO[it.situacao] || ""}. Enter para ${acao.toLowerCase()}.`)}">
                 <td class="col-militar" data-label="Militar">
                     <span class="gf-name">${esc(it.nome)}</span>
-                    <span class="gf-rank"><span>${esc(posto)}</span>${tags.join("")}</span>
+                    <span class="gf-rank"><span>${esc(posto)}</span>${it.obm ? `<span class="gf-obm">${esc(it.obm)}</span>` : ""}${tags.join("")}</span>
                 </td>
                 <td class="col-mat gf-num" data-label="Matrícula">${esc(it.matricula) || `<span class="gf-muted">—</span>`}</td>
                 <td class="col-quadro" data-label="Quadro">${esc(it.quadro) || `<span class="gf-muted">—</span>`}</td>
@@ -1003,32 +1003,57 @@
     // gráfico
     // ------------------------------------------------------------------
     const modalGrafico = bootstrap.Modal.getOrCreateInstance($("#gfModalGrafico"));
+    const corpoGrafico = $("#gfGraficoCorpo");
+
+    function descricaoFiltrosGrafico() {
+        const partes = filtrosAtivos().filter((k) => k !== "inicio" && k !== "vinculo")
+            .map((k) => rotuloFiltro(k).join(": "));
+        const vinc = state.vinculo === "inativos" ? "inativos" : state.vinculo === "todos" ? "ativos e inativos" : "ativos";
+        return { vinc, partes };
+    }
+
     $("#gfBtnGrafico").addEventListener("click", async () => {
-        const corpo = $("#gfGraficoCorpo");
         $("#gfGraficoAno").textContent = state.ano;
-        corpo.innerHTML = `<div class="text-center py-5" role="status"><span class="gf-spinner d-inline-block" aria-hidden="true"></span><div class="mt-2 gf-muted">Carregando gráfico…</div></div>`;
+        corpoGrafico.innerHTML = `<div class="text-center py-5" role="status"><span class="gf-spinner d-inline-block" aria-hidden="true"></span><div class="mt-2 gf-muted">Carregando gráfico…</div></div>`;
         modalGrafico.show();
         try {
-            const r = await fetch(`${CFG.urls.grafico}?ano=${encodeURIComponent(state.ano)}`, { credentials: "same-origin", headers: { "Accept": "application/json" } });
+            const p = parametros();
+            ["inicio", "pagina", "por_pagina", "ordem", "dir"].forEach((k) => p.delete(k));
+            const r = await fetch(`${CFG.urls.grafico}?${p}`, { credentials: "same-origin", headers: { "Accept": "application/json" } });
             const j = await r.json();
             if (!r.ok) throw new Error(j.error || "Erro");
             const max = Math.max(1, ...j.meses.map((m) => m.militares));
             const totalPer = j.meses.reduce((s, m) => s + m.periodos, 0);
-            corpo.innerHTML = `
-                <p class="gf-muted mb-2" style="font-size:.8125rem">Militares ativos com período de férias iniciando em cada mês do exercício ${esc(j.ano)} (${nf.format(totalPer)} períodos lançados).</p>
-                <div class="gf-chart" aria-hidden="true">${j.meses.map((m) => `
-                    <div class="gf-chart-col" data-tip="${esc(`${m.mes}: ${m.militares} militares, ${m.periodos} períodos`)}">
+            const { vinc, partes } = descricaoFiltrosGrafico();
+            const filtrosTxt = partes.length ? ` Filtros: ${partes.join(" · ")}.` : "";
+            corpoGrafico.innerHTML = `
+                <p class="gf-muted mb-2" style="font-size:.8125rem">Militares ${esc(vinc)} com período de férias iniciando em cada mês do exercício ${esc(j.ano)} (${nf.format(totalPer)} períodos lançados).${esc(filtrosTxt)}
+                    <br><i class="bi bi-hand-index" aria-hidden="true"></i> Clique numa barra para listar só os militares daquele mês.</p>
+                <div class="gf-chart" role="group" aria-label="Clique num mês para filtrar a lista">${j.meses.map((m) => `
+                    <button type="button" class="gf-chart-col${String(m.numero) === state.inicio ? " is-selected" : ""}" data-inicio="${m.numero}"
+                            ${m.militares ? "" : "disabled"}
+                            aria-label="${esc(`${m.mes}: ${m.militares} militares. Filtrar a lista por ${m.mes}`)}"
+                            data-tip="${esc(`${m.mes}: ${m.militares} militares, ${m.periodos} períodos. Clique para filtrar`)}">
                         <span class="gf-chart-val">${m.militares || ""}</span>
                         <span class="gf-chart-bar" style="height:${(100 * m.militares / max).toFixed(1)}%"></span>
-                    </div>`).join("")}</div>
+                    </button>`).join("")}</div>
                 <div class="gf-chart-labels" aria-hidden="true">${j.meses.map((m) => `<span>${esc(m.mes.slice(0, 3))}</span>`).join("")}</div>
                 <details class="mt-3"><summary class="gf-muted" style="font-size:.8125rem;cursor:pointer">Ver dados em tabela</summary>
                 <table class="gf-chart-table mt-2"><caption class="visually-hidden">Férias por mês de início</caption>
                 <thead><tr><th scope="col">Mês</th><th scope="col" class="text-end">Militares</th><th scope="col" class="text-end">Períodos</th></tr></thead>
                 <tbody>${j.meses.map((m) => `<tr><th scope="row">${esc(m.mes)}</th><td>${m.militares}</td><td>${m.periodos}</td></tr>`).join("")}</tbody></table></details>`;
         } catch (err) {
-            corpo.innerHTML = `<div class="gf-notice gf-notice--warning m-0" role="alert"><i class="bi bi-x-octagon" aria-hidden="true"></i><div>Não foi possível carregar o gráfico.</div></div>`;
+            corpoGrafico.innerHTML = `<div class="gf-notice gf-notice--warning m-0" role="alert"><i class="bi bi-x-octagon" aria-hidden="true"></i><div>Não foi possível carregar o gráfico.</div></div>`;
         }
+    });
+
+    corpoGrafico.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-inicio]");
+        if (!b || b.disabled) return;
+        esconderTip();
+        modalGrafico.hide();
+        const n = b.getAttribute("data-inicio");
+        aplicar({ inicio: state.inicio === n ? "" : n });  // clicar de novo no mês marcado tira o filtro
     });
 
     // ------------------------------------------------------------------

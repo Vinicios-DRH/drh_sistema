@@ -1725,3 +1725,41 @@ html[data-theme="dark"] .gf-btn--danger,
 html[data-theme="dark"] .gf-btn--danger:hover {
     color: #1a0b0b;
 }
+
+/* Gráfico clicável: cada coluna filtra a lista pelo mês de início */
+button.gf-chart-col {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    padding: 0;
+    cursor: pointer;
+    border-radius: 4px;
+}
+
+button.gf-chart-col:disabled {
+    cursor: default;
+}
+
+button.gf-chart-col:not(:disabled):hover .gf-chart-bar,
+button.gf-chart-col:focus-visible .gf-chart-bar {
+    filter: brightness(1.25);
+}
+
+button.gf-chart-col:focus-visible {
+    outline: 2px solid var(--gf-primary);
+    outline-offset: 2px;
+}
+
+button.gf-chart-col.is-selected .gf-chart-bar {
+    background: var(--gf-warning, #d97706);
+}
+
+.gf-obm {
+    font-weight: 600;
+}
+
+.gf-obm::before {
+    content: "·";
+    margin-right: 6px;
+    font-weight: 400;
+}

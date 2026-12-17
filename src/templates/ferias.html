@@ -3,7 +3,7 @@
 {% block title %}Gestão de Férias · SIGDP{% endblock %}
 
 {% block head %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/ferias-gestao.css') }}?v=20261215">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/ferias-gestao.css') }}?v=20261217">
 {% endblock %}
 
 {% block body %}
@@ -141,6 +141,24 @@
                         <option value="">Quadro</option>
                         {% for q in opcoes.quadros %}
                         <option value="{{ q.id }}">{{ q.sigla }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="gf-filter">
+                    <label for="gfObm" class="visually-hidden">OBM</label>
+                    <select id="gfObm" class="form-select" data-filtro="obm" data-rotulo="OBM">
+                        <option value="">OBM</option>
+                        {% for o in opcoes.obms %}
+                        <option value="{{ o.id }}">{{ o.sigla }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="gf-filter">
+                    <label for="gfInicio" class="visually-hidden">Férias iniciando no mês</label>
+                    <select id="gfInicio" class="form-select" data-filtro="inicio" data-rotulo="Férias em">
+                        <option value="">Férias no mês</option>
+                        {% for m in meses %}
+                        <option value="{{ loop.index }}">{{ m }}</option>
                         {% endfor %}
                     </select>
                 </div>
@@ -370,5 +388,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/ferias-gestao.js') }}?v=20261215" defer></script>
+<script src="{{ url_for('static', filename='js/ferias-gestao.js') }}?v=20261217" defer></script>
 {% endblock %}

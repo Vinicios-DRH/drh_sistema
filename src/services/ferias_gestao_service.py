@@ -26,7 +26,7 @@ from sqlalchemy import and_, case, func, literal, or_, select
 from sqlalchemy.orm import aliased
 
 from src import database
-from src.models import Ferias40Dias, Militar, Paf, PostoGrad, Quadro, User
+from src.models import Ferias40Dias, Militar, MilitarObmFuncao, Obm, Paf, PostoGrad, Quadro, User
 from src.services.paf_service import NOMES_MESES, garantir_tabela_40_dias
 
 SITUACAO_SEM_PAF = "sem_paf"
@@ -119,6 +119,24 @@ def _base(ano: int, filtros: dict):
         if filtros.get("quadro_id"):
             query = query.filter(Militar.quadro_id == filtros["quadro_id"])
 
+        if filtros.get("obm_id"):
+            # Qualquer lotação ativa no SIGDP (/militares), como no /ferias-chefe.
+            query = query.filter(
+                select(MilitarObmFuncao.id)
+                .where(MilitarObmFuncao.militar_id == Militar.id,
+                       MilitarObmFuncao.obm_id == filtros["obm_id"],
+                       MilitarObmFuncao.data_fim.is_(None))
+                .exists()
+            )
+
+        inicio = filtros.get("inicio_mes")
+        if inicio:
+            # Algum dos 3 períodos começa no mês (mesma regra das barras do gráfico).
+            query = query.filter(or_(*[
+                func.extract("month", col) == inicio
+                for col in (Pf.primeiro_periodo_ferias, Pf.segundo_periodo_ferias, Pf.terceiro_periodo_ferias)
+            ]))
+
         mes = filtros.get("mes")
         if mes == "__sem__":
             query = query.filter(or_(Pf.mes_usufruto.is_(None), Pf.mes_usufruto == ""))
@@ -151,6 +169,20 @@ def _ordem(chave: str, direcao: str, Pf, Pg, Qd, situacao):
 
     principal = colunas[0].desc() if desc else colunas[0].asc()
     return [principal, *colunas[1:], Militar.id]
+
+
+def _obm_principal():
+    """Sigla da OBM atual do militar (lotação ativa no SIGDP; a principal,
+    tipo 1, primeiro)."""
+    return (
+        select(Obm.sigla)
+        .join(MilitarObmFuncao, MilitarObmFuncao.obm_id == Obm.id)
+        .where(MilitarObmFuncao.militar_id == Militar.id, MilitarObmFuncao.data_fim.is_(None))
+        .order_by(func.coalesce(MilitarObmFuncao.tipo, 9), MilitarObmFuncao.id.desc())
+        .limit(1)
+        .correlate(Militar)
+        .scalar_subquery()
+    )
 
 
 def _iso(d: Optional[date]) -> str:
@@ -229,7 +261,7 @@ def consultar_gestao_ferias(ano: int, filtros: dict, ordem: str = "posto", direc
     Usuario = aliased(User)
     query = aplicar(sessao.query(
         Militar.id, Militar.nome_completo, Militar.matricula, Militar.inativo,
-        Militar.posto_grad_id, Pg.sigla, Qd.quadro,
+        Militar.posto_grad_id, Pg.sigla, Qd.quadro, _obm_principal(),
         Pf.id, Pf.mes_usufruto,
         Pf.qtd_dias_primeiro_periodo, Pf.primeiro_periodo_ferias, Pf.fim_primeiro_periodo,
         Pf.qtd_dias_segundo_periodo, Pf.segundo_periodo_ferias, Pf.fim_segundo_periodo,
@@ -250,7 +282,7 @@ def consultar_gestao_ferias(ano: int, filtros: dict, ordem: str = "posto", direc
 
     itens = []
     for r in linhas:
-        (mid, nome, matricula, inativo, posto_id, posto, quadro,
+        (mid, nome, matricula, inativo, posto_id, posto, quadro, obm,
          paf_id, mes, q1, i1, f1, q2, i2, f2, q3, i3, f3,
          excecao, alterado_em, u_nome, u_email, dir_dias, total_dias, sit) = r
         itens.append({
@@ -259,6 +291,7 @@ def consultar_gestao_ferias(ano: int, filtros: dict, ordem: str = "posto", direc
             "matricula": matricula or "",
             "posto": posto or "",
             "quadro": quadro or "",
+            "obm": obm or "",
             "inativo": bool(inativo),
             "tem_paf": paf_id is not None,
             "mes_usufruto": mes or "",
@@ -288,25 +321,37 @@ def opcoes_filtros_ferias() -> dict:
     postos = PostoGrad.query.all()
     postos.sort(key=lambda p: (ORDEM_POSTO.get(p.id, 99), p.sigla or ""))
     quadros = Quadro.query.order_by(Quadro.quadro.asc()).all()
+    # Só OBMs com alguém lotado hoje, para a lista não trazer OBMs extintas.
+    obms = (
+        Obm.query
+        .filter(select(MilitarObmFuncao.id)
+                .where(MilitarObmFuncao.obm_id == Obm.id, MilitarObmFuncao.data_fim.is_(None))
+                .exists())
+        .order_by(Obm.sigla.asc())
+        .all()
+    )
     return {
+        "obms": [{"id": o.id, "sigla": o.sigla or o.nomeObm or str(o.id)} for o in obms],
         "postos": [{"id": p.id, "sigla": p.sigla or p.nomePostoGrad or str(p.id)} for p in postos],
         "quadros": [{"id": q.id, "sigla": q.quadro or q.descricao or str(q.id)} for q in quadros],
     }
 
 
-def contar_ferias_por_mes_geral(ano: int) -> list[dict]:
+def contar_ferias_por_mes_geral(ano: int, filtros: Optional[dict] = None) -> list[dict]:
     """Para o gráfico da tela: por mês do ano, quantos períodos de férias
     começam e quantos militares (distintos) têm algum período começando,
-    entre os PAFs do exercício de militares ativos."""
-    rows = (
-        database.session.query(
-            Paf.militar_id,
-            Paf.primeiro_periodo_ferias, Paf.segundo_periodo_ferias, Paf.terceiro_periodo_ferias,
-        )
-        .join(Militar, Militar.id == Paf.militar_id)
-        .filter(Paf.ano_referencia == ano, Militar.inativo.is_(False))
-        .all()
-    )
+    entre os PAFs do exercício. Usa os mesmos filtros da lista (menos o
+    próprio mês de início), para que clicar numa barra traga na lista
+    exatamente os militares contados nela."""
+    filtros = dict(filtros or {"vinculo": "ativos"})
+    filtros.pop("inicio_mes", None)
+    aplicar, Pf, _pg, _qd, _direito, _total, situacao = _base(ano, filtros)
+    query = aplicar(database.session.query(
+        Militar.id, Pf.primeiro_periodo_ferias, Pf.segundo_periodo_ferias, Pf.terceiro_periodo_ferias,
+    )).filter(Pf.id.isnot(None))
+    if filtros.get("situacao") in SITUACOES:
+        query = query.filter(situacao == filtros["situacao"])
+    rows = query.all()
     periodos = [0] * 12
     militares = [set() for _ in range(12)]
     for militar_id, *inicios in rows:
@@ -316,6 +361,6 @@ def contar_ferias_por_mes_geral(ano: int) -> list[dict]:
                 militares[inicio.month - 1].add(militar_id)
     nomes = list(NOMES_MESES.keys())
     return [
-        {"mes": nomes[i], "periodos": periodos[i], "militares": len(militares[i])}
+        {"numero": i + 1, "mes": nomes[i], "periodos": periodos[i], "militares": len(militares[i])}
         for i in range(12)
     ]
