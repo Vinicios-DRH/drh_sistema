@@ -538,7 +538,7 @@
 {% endblock %}
 
 {% block body %}
-{% set janela_aberta = (10 <= dia_atual <=20) %} {% set super_user=(current_user.funcao_user_id==6) %} <div
+{% set janela_aberta = janela.aberta %} {% set super_user=(current_user.funcao_user_id==6) %} <div
   class="paf-alert-stack" aria-live="polite" aria-atomic="true">
   {% if not janela_aberta and not super_user %}
   <div class="alert alert-warning alert-dismissible fade show d-flex align-items-center" role="alert">
@@ -546,7 +546,7 @@
 
     <div>
       <strong>Atenção:</strong>
-      alterações de férias ficam liberadas do dia <b>10</b> ao dia <b>20</b>.
+      alterações de férias ficam liberadas do dia <b>{{ janela.dia_inicio }}</b> ao dia <b>{{ janela.dia_fim }}</b> {{ janela.quando }}.
     </div>
 
     <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Fechar"></button>
@@ -723,7 +723,7 @@
   </div>
 
   <script>
-    window.CAN_EDIT = {{ ((10 <= dia_atual <= 20) or(current_user.funcao_user_id == 6)) | tojson }};
+    window.CAN_EDIT = {{ (janela.aberta or (current_user.funcao_user_id == 6)) | tojson }};
     window.IS_SUPER_USER = {{ (current_user.funcao_user_id == 6) | tojson }};
     window.PAF_ANO_VIGENTE = {{ ano_vigente | tojson }};
 
