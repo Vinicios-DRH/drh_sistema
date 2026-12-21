@@ -36,6 +36,7 @@ SIGA, pasta `unificacao/` (branch `unificacao-sigdp`).
 Rodar na raiz do SIGDP com `DATABASE_URL` do banco unificado:
 
 - `testar_militar_siga.py` — gravações do SIGDP caem na ficha do SIGA (desfaz tudo no fim).
+- `testar_ferias_janela.py <id_super> <id_chefe>` — janela de alteração de férias (recria as tabelas da janela: só em banco de teste!).
 - `testar_login_unico.py` — senha única SIGA/SIGDP (grava senha de teste: só em banco de teste!).
 - `smoke_rotas.py <user_ids> <saida.json>` e `smoke_rotas_militar.py <user_ids> <militar_id> <saida.json>`
   — GET nas rotas; compare o JSON com o do código antigo no banco antigo.

@@ -1901,6 +1901,43 @@ class PafServicoHistorico(database.Model):
     user = database.relationship('User', foreign_keys=[user_id])
 
 
+class FeriasJanela(database.Model):
+    """Dias do mês em que a chefia pode alterar as férias. A linha com
+    ano = mes = 0 é o padrão de todo mês; as outras são exceções de um mês só.
+    Mantida pelo super usuário em /ferias/janela."""
+    __tablename__ = "sigdp_ferias_janela"
+    __table_args__ = (
+        database.UniqueConstraint('ano', 'mes', name='uq_ferias_janela_mes'),
+    )
+
+    id = database.Column(database.Integer, primary_key=True)
+    ano = database.Column(database.Integer, nullable=False)
+    mes = database.Column(database.Integer, nullable=False)
+    dia_inicio = database.Column(database.Integer, nullable=False)
+    dia_fim = database.Column(database.Integer, nullable=False)
+    motivo = database.Column(database.String(255), nullable=True)
+    atualizado_por_user_id = database.Column(
+        database.Integer, database.ForeignKey('sigdp_user.id'), nullable=True)
+    atualizado_em = database.Column(database.DateTime, nullable=True)
+
+
+class FeriasJanelaHistorico(database.Model):
+    """Quem mudou a janela de alteração de férias e quando (nada é apagado)."""
+    __tablename__ = "sigdp_ferias_janela_historico"
+
+    id = database.Column(database.Integer, primary_key=True)
+    ano = database.Column(database.Integer, nullable=False)
+    mes = database.Column(database.Integer, nullable=False)
+    acao = database.Column(database.String(20), nullable=False)  # salvou / removeu
+    dia_inicio = database.Column(database.Integer, nullable=False)
+    dia_fim = database.Column(database.Integer, nullable=False)
+    motivo = database.Column(database.String(255), nullable=True)
+    user_id = database.Column(database.Integer, database.ForeignKey('sigdp_user.id'), nullable=True)
+    em = database.Column(database.DateTime, nullable=False, default=now_manaus_naive)
+
+    user = database.relationship('User', foreign_keys=[user_id])
+
+
 class PafFeriasPlano(database.Model):
     __tablename__ = 'sigdp_paf_ferias_plano'
 

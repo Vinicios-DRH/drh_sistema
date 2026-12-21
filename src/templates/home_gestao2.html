@@ -194,7 +194,7 @@
 {% block body %}
 <section class="hero py-3 py-md-4">
     <div class="container py-2 py-md-4">
-        {% set janela_ferias_aberta = 10 <= agora.day <=20 %} <div class="brand-header p-3 p-md-4 mb-4">
+        <div class="brand-header p-3 p-md-4 mb-4">
             <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">
                 <div class="d-flex align-items-center gap-3">
                     <img src="{{ url_for('static', filename='img/logobm.png') }}" width="60" height="60" class="rounded"
@@ -263,15 +263,15 @@
                 </p>
 
                 <div class="mb-3">
-                    {% if janela_ferias_aberta %}
+                    {% if janela.aberta %}
                     <span class="window-badge window-open">
                         <i class="bi bi-check-circle-fill"></i>
-                        Janela aberta: dias 10 a 20
+                        Janela aberta: dias {{ janela.dia_inicio }} a {{ janela.dia_fim }}
                     </span>
                     {% else %}
                     <span class="window-badge window-closed">
                         <i class="bi bi-exclamation-circle-fill"></i>
-                        Alterações de 10 a 20 de cada mês
+                        Alterações de {{ janela.dia_inicio }} a {{ janela.dia_fim }} {{ janela.quando }}
                     </span>
                     {% endif %}
                 </div>
@@ -354,7 +354,7 @@
 
                 <ul class="bullet-list">
                     <li>Utilize a área de férias para acompanhar o planejamento do efetivo vinculado à sua chefia.</li>
-                    <li>Realize alterações de férias, preferencialmente, entre os dias 10 e 20 de cada mês.</li>
+                    <li>Realize alterações de férias, preferencialmente, entre os dias {{ janela.dia_inicio }} e {{ janela.dia_fim }} {{ janela.quando }}.</li>
                     <li>Evite exposição de informações administrativas em ambientes compartilhados.</li>
                     <li>Priorize módulos institucionais e rotinas compatíveis com sua função.</li>
                     <li>Comunique à equipe responsável qualquer comportamento inesperado no sistema.</li>

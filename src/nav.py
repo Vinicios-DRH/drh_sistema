@@ -341,6 +341,11 @@ def build_nav(militar_id_atual: Optional[int] = None) -> List[Dict[str, Any]]:
                     rule=_is_super,
                 ),
                 _mk_item(
+                    "Janela de Alteração de Férias",
+                    "ferias_janela",
+                    rule=_is_super,
+                ),
+                _mk_item(
                     "Direito a 40 dias",
                     "ferias_40_dias",
                     rule=_is_super,

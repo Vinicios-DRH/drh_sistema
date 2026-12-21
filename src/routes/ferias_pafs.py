@@ -43,6 +43,7 @@ from src.services.paf_service import (
     ano_padrao_ferias_chefe,
     OPCOES_QTD_DIAS_POR_PERIODO,
 )
+from src.services.ferias_janela_service import janela_atual
 from src.services.ferias_gestao_service import (
     consultar_gestao_ferias,
     opcoes_filtros_ferias,
@@ -110,7 +111,7 @@ def exibir_ferias():
         por_pagina_opcoes=POR_PAGINA_PERMITIDOS,
         por_pagina_padrao=POR_PAGINA_PADRAO,
         pode_editar=usuario_pode_atualizar_paf(),
-        dentro_janela=dentro_da_janela_de_edicao_mensal(),
+        janela=janela_atual(),
         pode_fora_janela=can_ferias_bypass_janela(),
         eh_super=is_super(),
         pode_excecao=is_super() or is_super_or_perm("FERIAS_SUPER"),
@@ -229,8 +230,6 @@ def debug_militar_full(militar_id):
 @login_required
 @checar_ocupacao('DIRETOR DRH', 'DIRETOR', 'CHEFE', 'SUPER USER', 'ATUALIZACAO CADASTRAL')
 def exibir_ferias_chefe():
-    dia_atual = datetime.now().day
-
     permitidas = obms_permitidas_para_usuario(current_user)
     lista_obms = Obm.query.filter(Obm.id.in_(
         sorted(permitidas))).order_by(Obm.sigla.asc()).all()
@@ -246,7 +245,7 @@ def exibir_ferias_chefe():
         militares_40=sorted(MILITARES_40_DIAS_IDS),
         ano_regra_40=ANO_INICIO_REGRA_40,
         ano_atual=datetime.now().year,
-        dia_atual=dia_atual,
+        janela=janela_atual(),
         ano_vigente=ano,
         anos_disponiveis=anos_disponiveis,
         obm_id_inicial=request.args.get("obm_id", type=int),
@@ -347,7 +346,9 @@ def grafico_ferias(obm_id):
 @login_required
 def update_paf():
     if not dentro_da_janela_de_edicao_mensal() and not can_ferias_bypass_janela():
-        return jsonify({"message": "Alterações só são permitidas de 10 a 20 de cada mês."}), 403
+        janela = janela_atual()
+        return jsonify({"message": f"Alterações só são permitidas do dia {janela.dia_inicio} "
+                                   f"ao dia {janela.dia_fim} {janela.quando}."}), 403
 
     if not usuario_pode_atualizar_paf():
         return jsonify({"error": "Sem permissão para atualizar PAF."}), 403

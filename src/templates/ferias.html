@@ -60,10 +60,10 @@
         <i class="bi bi-eye" aria-hidden="true"></i>
         <div>Modo consulta: sua conta pode visualizar o PAF, mas não alterar os períodos de férias.</div>
     </div>
-    {% elif not dentro_janela and not pode_fora_janela %}
+    {% elif not janela.aberta and not pode_fora_janela %}
     <div class="gf-notice gf-notice--warning" role="note">
         <i class="bi bi-calendar-x" aria-hidden="true"></i>
-        <div>Fora da janela de alteração: o PAF só pode ser alterado entre os dias <strong>10 e 20</strong> de cada mês. A consulta continua disponível.</div>
+        <div>Fora da janela de alteração: o PAF só pode ser alterado entre os dias <strong>{{ janela.dia_inicio }} e {{ janela.dia_fim }}</strong> {{ janela.quando }}. A consulta continua disponível.</div>
     </div>
     {% endif %}
 
@@ -378,7 +378,7 @@
     "anos": anos_disponiveis,
     "porPaginaPadrao": por_pagina_padrao,
     "podeEditar": pode_editar,
-    "dentroJanela": dentro_janela,
+    "dentroJanela": janela.aberta,
     "podeForaJanela": pode_fora_janela,
     "ehSuper": eh_super,
     "podeExcecao": pode_excecao,

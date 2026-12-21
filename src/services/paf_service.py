@@ -35,6 +35,7 @@ from src.models import (
     User,
     now_manaus_naive,
 )
+from src.services.ferias_janela_service import janela_atual
 
 
 # ---------------------------------------------------------------------------
@@ -117,8 +118,8 @@ def paf_ano_vigente() -> int:
 
 # Mês em que a tela da chefia (/ferias-chefe) já abre no ano seguinte: em
 # dezembro o chefe passa a ver e ajustar as férias do próximo ano (as que ele
-# validou no painel de usufruto do PAF). A janela de alteração (dia 10 a 20)
-# continua a mesma.
+# validou no painel de usufruto do PAF). A janela de alteração é a mesma dos
+# outros meses (/ferias/janela).
 MES_ABRE_PROXIMO_ANO_FERIAS_CHEFE = 12
 
 
@@ -902,10 +903,9 @@ def salvar_paf(militar_id: int, ano: int, mes_usufruto, periodos: list, usuario_
 
 
 def dentro_da_janela_de_edicao_mensal() -> bool:
-    """PAFs só podem ser alterados entre os dias 10 e 20 de cada mês
-    (fora essa janela, só quem tem bypass explícito)."""
-    hoje = datetime.now(ZoneInfo("America/Manaus")).day
-    return 10 <= hoje <= 20
+    """PAFs só podem ser alterados na janela do mês, configurada em
+    /ferias/janela (fora dela, só quem tem bypass explícito)."""
+    return janela_atual().aberta
 
 
 def usuario_pode_atualizar_paf() -> bool:

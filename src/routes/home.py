@@ -11,6 +11,7 @@ from src.decorators.control import checar_ocupacao
 from src.decorators.business_logic import processar_militares_a_disposicao, processar_militares_agregados, \
     processar_militares_le, processar_militares_lts
 from src.services.militar_situacao_service import processar_inicio_situacoes_extras
+from src.services.ferias_janela_service import janela_atual
 from src.authz import FUNCAO_PUBLICO_EXTERNO_ID
 from io import BytesIO
 from openpyxl import Workbook
@@ -69,6 +70,7 @@ def home():
         return render_template(
             "home_gestao2.html",
             agora=_agora_manaus(),
+            janela=janela_atual(),
             nome_usuario=getattr(current_user, "nome", "Usuário"),
             perfil_nome="Diretor" if current_user.funcao_user_id == 1 else "Chefe",
         )
