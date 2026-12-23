@@ -1,3 +1,7 @@
+import math
+import re
+import unicodedata
+
 from flask import Blueprint, render_template, jsonify
 from sqlalchemy import case, or_
 from datetime import date
@@ -144,8 +148,79 @@ COORDENADAS_CIDADES = {
     "BARCELOS": [-0.9730, -62.9224],
     "HUMAITÁ": [-7.5061, -63.0208],
     "APUÍ": [-7.1941, -59.8960],
-    "BORBA": [-4.3878, -59.5939]
+    "BORBA": [-4.3878, -59.5939],
+    # Demais sedes municipais: uma OBM nova no interior já cai no lugar certo.
+    "ALVARÃES": [-3.2273, -64.8007],
+    "AMATURÁ": [-3.3746, -68.2005],
+    "ANAMÃ": [-3.5670, -61.3963],
+    "ANORI": [-3.7460, -61.6575],
+    "BARREIRINHA": [-2.7989, -57.0679],
+    "BENJAMIN CONSTANT": [-4.3777, -70.0342],
+    "BERURI": [-3.8987, -61.3616],
+    "BOA VISTA DO RAMOS": [-2.9741, -57.5873],
+    "BOCA DO ACRE": [-8.7423, -67.3919],
+    "CAAPIRANGA": [-3.3154, -61.2206],
+    "CANUTAMA": [-6.5258, -64.3953],
+    "CARAUARI": [-4.8816, -66.9086],
+    "CAREIRO": [-3.7680, -60.3690],
+    "CAREIRO DA VÁRZEA": [-3.3140, -59.5557],
+    "CODAJÁS": [-3.8305, -62.0658],
+    "EIRUNEPÉ": [-6.6568, -69.8662],
+    "FONTE BOA": [-2.5234, -66.0942],
+    "GUAJARÁ": [-7.5380, -72.5907],
+    "IPIXUNA": [-7.0479, -71.6934],
+    "ITAMARATI": [-6.4385, -68.2437],
+    "JAPURÁ": [-1.8824, -66.9291],
+    "JURUÁ": [-3.4844, -66.0718],
+    "MARAÃ": [-1.8531, -65.5730],
+    "NHAMUNDÁ": [-2.2079, -56.7112],
+    "NOVA OLINDA DO NORTE": [-3.9004, -59.0940],
+    "PAUINI": [-7.7131, -66.9920],
+    "SANTA ISABEL DO RIO NEGRO": [-0.4108, -65.0092],
+    "SANTO ANTÔNIO DO IÇÁ": [-3.0954, -67.9463],
+    "SÃO GABRIEL DA CACHOEIRA": [-0.1191, -67.0840],
+    "SÃO PAULO DE OLIVENÇA": [-3.4729, -68.9646],
+    "SÃO SEBASTIÃO DO UATUMÃ": [-2.5591, -57.8731],
+    "SILVES": [-2.8175, -58.2480],
+    "TONANTINS": [-2.8658, -67.7919],
+    "UARINI": [-2.9961, -65.1133],
+    "URUCARÁ": [-2.5294, -57.7538],
+    "URUCURITUBA": [-3.1284, -58.1496]
 }
+
+
+def _sem_acento(texto):
+    decomposto = unicodedata.normalize("NFD", texto or "")
+    return "".join(c for c in decomposto if unicodedata.category(c) != "Mn").upper()
+
+
+# Nomes mais longos primeiro: "CAREIRO DA VÁRZEA" antes de "CAREIRO".
+_PADROES_CIDADES = [
+    (cidade, re.compile(rf"\b{re.escape(_sem_acento(cidade))}\b"))
+    for cidade in sorted(COORDENADAS_CIDADES, key=len, reverse=True)
+    if cidade != "MANAUS"
+]
+
+
+def cidade_da_obm(sigla):
+    """Município citado na sigla da OBM; sem município, a OBM é da capital."""
+    alvo = _sem_acento(sigla)
+    for cidade, padrao in _PADROES_CIDADES:
+        if padrao.search(alvo):
+            return cidade
+    return "MANAUS"
+
+
+def posicao_na_capital(indice):
+    """
+    O cadastro não tem o endereço das OBMs de Manaus, então elas são espalhadas
+    em espiral pela cidade. A posição é fixa: não muda a cada carregamento.
+    """
+    lat_centro, lng_centro = -3.0750, -60.0150
+    raio = 0.0062 * math.sqrt(indice)
+    angulo = indice * 2.39996  # ângulo áureo, distribui sem sobrepor
+    return (round(lat_centro + raio * math.sin(angulo), 5),
+            round(lng_centro + raio * math.cos(angulo), 5))
 
 
 @mapa_bp.route('/mapa-efetivo-teste')
@@ -288,21 +363,16 @@ def api_dados_mapa():
             melhor_peso_obm[obm_id] = peso_atual
 
     resultado = []
+    total_capital = 0
 
-    for obm_id, sigla in obms_dict.items():
-        sigla_upper = sigla.upper()
-        cidade_destino = "MANAUS"
+    for obm_id, sigla in sorted(obms_dict.items()):
+        cidade_destino = cidade_da_obm(sigla)
 
-        for cidade in COORDENADAS_CIDADES.keys():
-            if cidade != "MANAUS" and cidade in sigla_upper:
-                cidade_destino = cidade
-                break
-
-        import random
-        lat_base, lng_base = COORDENADAS_CIDADES[cidade_destino]
-
-        lat = lat_base + random.uniform(-0.015, 0.015) if cidade_destino == "MANAUS" else lat_base
-        lng = lng_base + random.uniform(-0.015, 0.015) if cidade_destino == "MANAUS" else lng_base
+        if cidade_destino == "MANAUS":
+            lat, lng = posicao_na_capital(total_capital)
+            total_capital += 1
+        else:
+            lat, lng = COORDENADAS_CIDADES[cidade_destino]
 
         resumo = resumo_por_obm.get(obm_id, {
             "total": 0,
@@ -314,7 +384,7 @@ def api_dados_mapa():
 
         resultado.append({
             "obm_id": obm_id,
-            "obm": sigla,
+            "obm": sigla or f"OBM {obm_id}",
             "efetivo": resumo["total"],
             "prontos": resumo["prontos"],
             "em_licenca": resumo["em_licenca"],
@@ -572,8 +642,7 @@ def api_pesquisa_especialidade(curso_id):
     """Busca todos os militares ativos que possuem um curso específico e onde estão lotados"""
     query = database.session.query(
         Militar.nome_guerra, Militar.nome_completo, PostoGrad.sigla,
-        Obm.sigla.label('obm_sigla'), Obm.id.label('obm_id'),
-        database.func.upper(Obm.sigla)
+        Obm.sigla.label('obm_sigla'), Obm.id.label('obm_id')
     ).join(
         MilitarCurso, MilitarCurso.militar_id == Militar.id
     ).join(
@@ -589,12 +658,8 @@ def api_pesquisa_especialidade(curso_id):
     ).order_by(PostoGrad.id.asc()).all()
 
     resultados = []
-    for nome_guerra, nome_completo, posto, obm_sigla, obm_id, obm_upper in query:
-        cidade_destino = "MANAUS"
-        for cidade in COORDENADAS_CIDADES.keys():
-            if cidade != "MANAUS" and cidade in obm_upper:
-                cidade_destino = cidade
-                break
+    for nome_guerra, nome_completo, posto, obm_sigla, obm_id in query:
+        cidade_destino = cidade_da_obm(obm_sigla)
 
         nome = nome_guerra if nome_guerra else nome_completo
         resultados.append({
@@ -661,13 +726,7 @@ def api_dados_mapa_manaus():
 
     # 3. Montagem do JSON (COM FILTRO PARA MANAUS)
     for obm_id, sigla, efetivo in query:
-        sigla_upper = sigla.upper()
-        cidade_destino = "MANAUS"
-
-        for cidade in COORDENADAS_CIDADES.keys():
-            if cidade != "MANAUS" and cidade in sigla_upper:
-                cidade_destino = cidade
-                break
+        cidade_destino = cidade_da_obm(sigla)
 
         # A MÁGICA ACONTECE AQUI: Só adiciona na lista se a cidade for MANAUS
         if cidade_destino == "MANAUS":
@@ -725,14 +784,7 @@ def api_estatisticas_gerais_manaus():
         if m_id in vistos:
             continue
 
-        sigla_upper = obm_sigla.upper() if obm_sigla else ""
-        is_manaus = True
-
-        # Lógica de filtro: se tiver nome de município do interior na OBM, não é Manaus
-        for cidade in COORDENADAS_CIDADES.keys():
-            if cidade != "MANAUS" and cidade in sigla_upper:
-                is_manaus = False
-                break
+        is_manaus = cidade_da_obm(obm_sigla) == "MANAUS"
 
         if is_manaus:
             vistos.add(m_id)
@@ -787,13 +839,7 @@ def api_media_idade_posto_manaus():
     dados_idade = {}
 
     for posto_sigla, nascimento, obm_sigla in query:
-        sigla_upper = obm_sigla.upper() if obm_sigla else ""
-        is_manaus = True
-
-        for cidade in COORDENADAS_CIDADES.keys():
-            if cidade != "MANAUS" and cidade in sigla_upper:
-                is_manaus = False
-                break
+        is_manaus = cidade_da_obm(obm_sigla) == "MANAUS"
 
         if is_manaus:
             idade = hoje.year - nascimento.year - \
