@@ -258,6 +258,10 @@
             color: #aaa;
             margin-top: 20px;
         }
+
+        .fundo-escuro {
+            filter: invert(1) hue-rotate(180deg) brightness(.72) contrast(.9) saturate(.35);
+        }
     </style>
 </head>
 
@@ -293,10 +297,12 @@
 
         L.control.zoom({ position: 'bottomleft' }).addTo(mapa);
 
-        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-            attribution: '&copy; OpenStreetMap &copy; CARTO',
-            subdomains: 'abcd',
-            maxZoom: 20
+        // O CARTO passou a exigir chave; o OpenStreetMap não pede, mas exige o Referer.
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+            maxZoom: 19,
+            className: 'fundo-escuro',
+            referrerPolicy: 'strict-origin-when-cross-origin'
         }).addTo(mapa);
 
         // Contorno do Amazonas
