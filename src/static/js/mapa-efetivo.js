@@ -35,6 +35,8 @@
 
     async function buscar(caminho) {
         const resposta = await fetch(BASE + caminho, { headers: { Accept: 'application/json' } });
+        // Sessão expirou com o mapa aberto: recarregar leva para o login.
+        if (resposta.status === 401) location.reload();
         if (!resposta.ok) throw new Error(`${caminho}: ${resposta.status}`);
         return resposta.json();
     }

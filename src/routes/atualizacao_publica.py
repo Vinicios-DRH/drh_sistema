@@ -10,6 +10,7 @@ from src.forms import (AtualizacaoCadastralForm, IdentificacaoForm, FormLogin, M
 from src.models import (Militar, SegundoVinculo, User, FichaAlunos, PERFIL_MILITAR)
 
 from src.routes.helpers import _limpa_sessao_validacao, criar_conta_militar
+from src.routes.mapa_amazonas_copy import destino_apos_login
 
 
 @app.route('/atualizacao-cadastral', methods=['GET', 'POST'])
@@ -196,7 +197,7 @@ def login_atualizacao():
                     flash("Não foi possível localizar seus dados de militar.", "danger")
                     return redirect(url_for("home"))
                 flash('Login realizado com sucesso.', 'success')
-                return redirect(url_for('home_atualizacao'))
+                return redirect(destino_apos_login('home_atualizacao'))
             else:
                 flash(
                     'Este usuário não tem permissão para acessar a atualização cadastral.', 'danger')

@@ -2,7 +2,8 @@ import math
 import re
 import unicodedata
 
-from flask import Blueprint, render_template, jsonify
+from flask import Blueprint, jsonify, redirect, render_template, request, session, url_for
+from flask_login import current_user
 from sqlalchemy import case, or_
 from datetime import date
 
@@ -121,6 +122,29 @@ def montar_situacao_diaria(registro):
     }
 
 mapa_bp = Blueprint('mapa_amazonas_teste', __name__)
+
+TELAS_DO_MAPA = {
+    'mapa_amazonas_teste.renderizar_mapa',
+    'mapa_amazonas_teste.renderizar_mapa_manaus',
+}
+
+
+@mapa_bp.before_request
+def exigir_login():
+    """As telas e os dados do mapa só abrem para quem está logado no SIGDP
+    (qualquer conta). Na tela, guarda o destino para voltar depois do login."""
+    if current_user.is_authenticated:
+        return None
+    if request.endpoint in TELAS_DO_MAPA:
+        session['mapa_apos_login'] = request.endpoint
+        return redirect(url_for('login'))
+    return jsonify({'erro': 'Faça login para ver os dados do mapa.'}), 401
+
+
+def destino_apos_login(padrao):
+    """URL do mapa se foi ele que pediu o login; senão, a tela `padrao`."""
+    endpoint = session.pop('mapa_apos_login', None)
+    return url_for(endpoint if endpoint in TELAS_DO_MAPA else padrao)
 
 COORDENADAS_CIDADES = {
     "MANAUS": [-3.1190, -60.0217],
