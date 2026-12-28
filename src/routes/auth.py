@@ -10,6 +10,7 @@ from src.forms import (CriarSenhaForm, FormEsqueciSenha, FormResetarSenhaPublica
 from src.models import (Militar, User, FichaAlunos, PERFIL_ADMIN, PERFIL_MILITAR)
 from src.querys import login_usuario
 from datetime import datetime
+from src.routes.mapa_amazonas_copy import destino_apos_login
 from src.decorators.email_utils import send_reset_password_email, verify_password_reset_token
 
 from src.routes.helpers import (
@@ -271,11 +272,7 @@ def login():
 
             database.session.commit()
 
-            # Agora a verificação de função refinada
-            if cpf.funcao_user_id in [1, 2]:  # Diretor ou Chefe
-                return redirect(url_for('home'))
-            else:
-                return redirect(url_for('home'))
+            return redirect(destino_apos_login('home'))
         else:
             flash('Falha no Login, CPF ou senha incorretos.', 'alert-danger')
 
