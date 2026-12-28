@@ -3,8 +3,10 @@ from sqlalchemy.orm import aliased
 from sqlalchemy import case
 from src import database
 from src.models import Militar, Obm, MilitarObmFuncao, PostoGrad
+from src.routes.mapa_amazonas_copy import exigir_login
 
 mapa_bp = Blueprint('mapa_amazonas', __name__)
+mapa_bp.before_request(exigir_login)
 
 COORDENADAS_CIDADES = {
     "MANAUS": [-3.1190, -60.0217],

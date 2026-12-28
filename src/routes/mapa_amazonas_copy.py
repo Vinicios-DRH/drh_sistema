@@ -124,6 +124,7 @@ def montar_situacao_diaria(registro):
 mapa_bp = Blueprint('mapa_amazonas_teste', __name__)
 
 TELAS_DO_MAPA = {
+    'mapa_amazonas.renderizar_mapa',
     'mapa_amazonas_teste.renderizar_mapa',
     'mapa_amazonas_teste.renderizar_mapa_manaus',
 }
