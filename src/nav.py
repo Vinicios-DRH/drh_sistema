@@ -5,7 +5,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from flask import session, url_for
 from flask_login import current_user
-from src.decorators.control import has_perm, _get_pg_id_user
+from src.decorators.control import has_perm, _get_pg_id_user, _is_auditor_vinculo
 from src.authz import (
     can_manage_cursos_cbmam,
     can_see_taf_panel,
@@ -73,6 +73,13 @@ def _rule_paf_minhas() -> bool:
         return False
     ano = datetime.now(ZoneInfo("America/Manaus")).year + 1  # PAF é sempre do ano seguinte
     return NovoPaf.query.filter_by(militar_id=militar.id, ano_referencia=ano).first() is not None
+
+
+def _rule_analise_vinculo() -> bool:
+    """Quem recebeu as permissões de análise das declarações de vínculo no
+    painel, qualquer que seja a função da conta (inclusive ATUALIZACAO
+    CADASTRAL). Usa a mesma checagem de ANALISE_VINCULO que a rota faz."""
+    return _is_auditor_vinculo() and has_perm("NAV_VALIDACOES_RECEBIMENTO")
 
 
 def _rule_alunos_total() -> bool:
@@ -246,8 +253,11 @@ def build_nav(militar_id_atual: Optional[int] = None) -> List[Dict[str, Any]]:
         _mk_group(
             "Validações",
             icon="fas fa-user-friends",
-            perm="NAV_VALIDACOES",
-            rule=(lambda: is_super or pode_ver_validacoes),
+            # Sem `perm` no grupo: quem tem a análise de vínculo liberada vê o
+            # menu mesmo sem NAV_VALIDACOES e fora das funções de sempre.
+            rule=(lambda: is_super
+                  or (pode_ver_validacoes and has_perm("NAV_VALIDACOES"))
+                  or _rule_analise_vinculo()),
             children=[
                 _mk_item(
                     "Declarações — Recebimento",
@@ -258,7 +268,8 @@ def build_nav(militar_id_atual: Optional[int] = None) -> List[Dict[str, Any]]:
                     "Processos Inclusão de Dependentes",
                     "dep.drh_lista_processos",
                     perm="NAV_VALIDACOES_DEP_PROCESSOS",
-                    rule=(lambda: is_super or pode_recebimento),
+                    rule=(lambda: is_super or (
+                        pode_recebimento and has_perm("NAV_VALIDACOES"))),
                 ),
             ],
         )
